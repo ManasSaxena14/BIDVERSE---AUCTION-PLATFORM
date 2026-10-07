@@ -1,61 +1,69 @@
 import api from './api';
 
+/**
+ * The API exposes users with both `id` and `_id`, but older cached sessions and
+ * some payloads only have `_id`. The UI compares against `user.id` in many
+ * places, so make sure it is always present.
+ */
+const withId = (user) => (user ? { ...user, id: user.id || user._id, _id: user._id || user.id } : user);
+const normalizeAuth = (data) => (data?.user ? { ...data, user: withId(data.user) } : data);
 
 export const authService = {
 
   signup: async (userData) => {
-    const response = await api.post('/auth/signup', userData);
-    if (response.data.token) {
-      localStorage.setItem('token', response.data.token);
-      localStorage.setItem('user', JSON.stringify(response.data.user));
+    const data = normalizeAuth((await api.post('/auth/signup', userData)).data);
+    if (data.token) {
+      localStorage.setItem('token', data.token);
+      localStorage.setItem('user', JSON.stringify(data.user));
     }
-    return response.data;
+    return data;
   },
-
 
   login: async (credentials) => {
-    const response = await api.post('/auth/login', credentials);
-    if (response.data.token) {
-      localStorage.setItem('token', response.data.token);
-      localStorage.setItem('user', JSON.stringify(response.data.user));
+    const data = normalizeAuth((await api.post('/auth/login', credentials)).data);
+    if (data.token) {
+      localStorage.setItem('token', data.token);
+      localStorage.setItem('user', JSON.stringify(data.user));
     }
-    return response.data;
+    return data;
   },
-
 
   logout: () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
   },
 
-
   getMe: async () => {
-    const response = await api.get('/auth/me');
+    const data = normalizeAuth((await api.get('/auth/me')).data);
+    if (data.user) localStorage.setItem('user', JSON.stringify(data.user));
+    return data;
+  },
+
+  getCurrentUser: () => {
+    try {
+      const user = localStorage.getItem('user');
+      return user ? withId(JSON.parse(user)) : null;
+    } catch {
+      return null; // corrupted storage should not brick the app
+    }
+  },
+
+  updateMe: async (userData) => {
+    const data = normalizeAuth((await api.put('/auth/me', userData)).data);
+    if (data.user) localStorage.setItem('user', JSON.stringify(data.user));
+    return data;
+  },
+
+  changePassword: async (passwords) => {
+    const response = await api.put('/auth/password', passwords);
     return response.data;
   },
 
-
-  getCurrentUser: () => {
-    const user = localStorage.getItem('user');
-    return user ? JSON.parse(user) : null;
-  },
-
-
-  isAuthenticated: () => {
-    return !!localStorage.getItem('token');
-  },
-
-
-  updateMe: async (userData) => {
-    const response = await api.put('/auth/me', userData);
-
-    if (response.data.user) {
-      localStorage.setItem('user', JSON.stringify(response.data.user));
-    }
+  getNotifications: async () => {
+    const response = await api.get('/auth/notifications');
     return response.data;
   }
 };
-
 
 export const itemService = {
 
@@ -64,31 +72,31 @@ export const itemService = {
     return response.data;
   },
 
+  getCategories: async () => {
+    const response = await api.get('/items/categories');
+    return response.data;
+  },
 
   getItemById: async (id) => {
     const response = await api.get(`/items/${id}`);
     return response.data;
   },
 
-
   createItem: async (itemData) => {
     const response = await api.post('/items', itemData);
     return response.data;
   },
-
 
   updateItem: async (id, itemData) => {
     const response = await api.put(`/items/${id}`, itemData);
     return response.data;
   },
 
-
   deleteItem: async (id) => {
     const response = await api.delete(`/items/${id}`);
     return response.data;
   }
 };
-
 
 export const bidService = {
 
@@ -97,21 +105,13 @@ export const bidService = {
     return response.data;
   },
 
-
-  getBidById: async (id) => {
-    const response = await api.get(`/bids/${id}`);
+  getLeaderboard: async (params = {}) => {
+    const response = await api.get('/bids/leaderboard', { params });
     return response.data;
   },
-
 
   createBid: async (bidData) => {
     const response = await api.post('/bids', bidData);
-    return response.data;
-  },
-
-
-  updateBid: async (id, bidData) => {
-    const response = await api.put(`/bids/${id}`, bidData);
     return response.data;
   },
 
@@ -176,6 +176,25 @@ export const adminService = {
 
   forceDeleteBid: async (id) => {
     const response = await api.delete(`/superadmin/bids/${id}`);
+    return response.data;
+  }
+};
+
+export const commissionService = {
+  getCommissions: async (params = {}) => {
+    const response = await api.get('/commissions', { params });
+    return response.data;
+  },
+
+  updateStatus: async (id, status) => {
+    const response = await api.put(`/commissions/${id}/status`, { status });
+    return response.data;
+  }
+};
+
+export const chatService = {
+  send: async (message, conversation) => {
+    const response = await api.post('/chat', { message, conversation }, { timeout: 30000 });
     return response.data;
   }
 };

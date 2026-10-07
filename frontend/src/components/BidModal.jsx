@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Gavel, TrendingUp, AlertCircle, CheckCircle, Loader2 } from 'lucide-react';
+import Burst from './fx/Burst';
+import { startScroll, stopScroll } from '../lib/scroll';
 
 const BidModal = ({ isOpen, onClose, item, currentBid, onPlaceBid, loading = false, onBidSuccess }) => {
   const [amount, setAmount] = useState('');
@@ -8,6 +10,18 @@ const BidModal = ({ isOpen, onClose, item, currentBid, onPlaceBid, loading = fal
   const [success, setSuccess] = useState(false);
 
   const minBid = (currentBid || item?.startingPrice || 0) + 1;
+
+  // Freeze the page behind the modal and allow Escape to dismiss it.
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    stopScroll();
+    const onKey = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => {
+      startScroll();
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [isOpen, onClose]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -50,11 +64,15 @@ const BidModal = ({ isOpen, onClose, item, currentBid, onPlaceBid, loading = fal
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[80] flex items-center justify-center p-4"
           onClick={onClose}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Place your bid"
+          data-lenis-prevent
         >
           {/* Backdrop */}
-          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
+          <motion.div initial={{ backdropFilter: 'blur(0px)' }} animate={{ backdropFilter: 'blur(8px)' }} className="absolute inset-0 bg-black/70" />
 
           {/* Modal */}
           <motion.div
@@ -63,8 +81,9 @@ const BidModal = ({ isOpen, onClose, item, currentBid, onPlaceBid, loading = fal
             exit={{ scale: 0.9, opacity: 0, y: 20 }}
             transition={{ type: 'spring', damping: 25, stiffness: 300 }}
             onClick={(e) => e.stopPropagation()}
-            className="glass-card w-full max-w-md relative overflow-hidden"
+            className="glass-card border-beam w-full max-w-md relative overflow-visible rounded-3xl"
           >
+            {success && <Burst />}
             {/* Gold accent line */}
             <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-gold to-transparent" />
 
@@ -81,7 +100,7 @@ const BidModal = ({ isOpen, onClose, item, currentBid, onPlaceBid, loading = fal
                   </p>
                 </div>
               </div>
-              <button onClick={onClose} className="p-2 hover:bg-white/5 rounded-lg transition-colors">
+              <button onClick={onClose} aria-label="Close" className="p-2 hover:bg-white/5 rounded-lg transition-colors">
                 <X className="w-5 h-5 text-text-muted" />
               </button>
             </div>

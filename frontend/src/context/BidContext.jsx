@@ -1,4 +1,4 @@
-import { createContext, useState, useContext } from 'react';
+import { createContext, useState, useContext, useCallback, useMemo, useRef } from 'react';
 import { bidService } from '../services';
 
 const BidContext = createContext();
@@ -11,90 +11,67 @@ export const useBids = () => {
   return context;
 };
 
+const messageOf = (err, fallback) => err.response?.data?.message || fallback;
+
+/** Bid history + bid actions. Same guarantees as ItemContext (memoized, race-safe). */
 export const BidProvider = ({ children }) => {
   const [bids, setBids] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [fetching, setFetching] = useState(false);
+  const [mutating, setMutating] = useState(false);
   const [error, setError] = useState(null);
+  const latestRequest = useRef(0);
 
-  const fetchBids = async (params = {}) => {
+  const fetchBids = useCallback(async (params = {}) => {
+    const requestId = ++latestRequest.current;
+    setFetching(true);
+    setError(null);
     try {
-      setLoading(true);
-      setError(null);
-      
-      
-      const response = await bidService.getBids({ ...params, limit: 1000, sort: 'amount_desc' });
-      setBids(response.bids);
+      const response = await bidService.getBids({ limit: 1000, sort: 'recent', ...params });
+      if (requestId === latestRequest.current) setBids(response.bids || []);
       return response;
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to fetch bids');
+      if (requestId === latestRequest.current) setError(messageOf(err, 'Failed to fetch bids'));
       throw err;
     } finally {
-      setLoading(false);
+      if (requestId === latestRequest.current) setFetching(false);
     }
-  };
+  }, []);
 
-  const createBid = async (bidData) => {
+  const createBid = useCallback(async (bidData) => {
+    setMutating(true);
+    setError(null);
     try {
-      setLoading(true);
-      setError(null);
       const response = await bidService.createBid(bidData);
-      setBids(prevBids => {
-        const existingIndex = prevBids.findIndex(b => b._id === response.bid._id);
-        if (existingIndex >= 0) {
-          const newBids = [...prevBids];
-          newBids[existingIndex] = response.bid;
-          return newBids;
-        }
-        return [response.bid, ...prevBids];
-      });
+      // One bid per user per item: replace in place when it already exists.
+      setBids((prev) => [response.bid, ...prev.filter((b) => b._id !== response.bid._id)]);
       return response;
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to place bid');
+      setError(messageOf(err, 'Failed to place bid'));
       throw err;
     } finally {
-      setLoading(false);
+      setMutating(false);
     }
-  };
+  }, []);
 
-  const updateBid = async (id, bidData) => {
+  const deleteBid = useCallback(async (id) => {
+    setMutating(true);
+    setError(null);
     try {
-      setLoading(true);
-      setError(null);
-      const response = await bidService.updateBid(id, bidData);
-      setBids(bids.map(bid => bid._id === id ? response.bid : bid));
-      return response;
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to update bid');
-      throw err;
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const deleteBid = async (id) => {
-    try {
-      setLoading(true);
-      setError(null);
       const response = await bidService.deleteBid(id);
-      setBids(bids.filter(bid => bid._id !== id));
+      setBids((prev) => prev.filter((bid) => bid._id !== id));
       return response;
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to delete bid');
+      setError(messageOf(err, 'Failed to withdraw bid'));
       throw err;
     } finally {
-      setLoading(false);
+      setMutating(false);
     }
-  };
+  }, []);
 
-  const value = {
-    bids,
-    loading,
-    error,
-    fetchBids,
-    createBid,
-    updateBid,
-    deleteBid
-  };
+  const value = useMemo(
+    () => ({ bids, loading: fetching || mutating, error, fetchBids, createBid, deleteBid }),
+    [bids, fetching, mutating, error, fetchBids, createBid, deleteBid],
+  );
 
   return <BidContext.Provider value={value}>{children}</BidContext.Provider>;
 };

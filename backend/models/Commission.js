@@ -51,12 +51,17 @@ const commissionSchema = new mongoose.Schema({
   }
 });
 
+commissionSchema.index({ auctionItem: 1 }, { unique: true });
+commissionSchema.index({ seller: 1, createdAt: -1 });
+
 /**
- * Settlement Calculation: Automated redistribution logic for capital inflow
+ * Settlement Calculation: derived amounts must exist *before* validation runs
+ * (they are `required`), so this has to be a pre('validate') hook — in a
+ * pre('save') hook it fires too late and every create() fails validation.
  */
-commissionSchema.pre('save', function(next) {
-  if (this.isNew) {
-    this.commissionAmount = (this.finalBidAmount * this.commissionRate) / 100;
+commissionSchema.pre('validate', function(next) {
+  if (this.isNew || this.isModified('finalBidAmount') || this.isModified('commissionRate')) {
+    this.commissionAmount = Math.round(this.finalBidAmount * this.commissionRate) / 100;
     this.sellerPayout = this.finalBidAmount - this.commissionAmount;
   }
   next();

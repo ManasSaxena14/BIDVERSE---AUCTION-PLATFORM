@@ -7,12 +7,15 @@ const ReviewForm = ({ onSubmit, loading = false }) => {
   const [hoverRating, setHoverRating] = useState(0);
   const [feedback, setFeedback] = useState('');
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (rating === 0 || !feedback.trim()) return;
-    onSubmit({ rating, feedback });
-    setRating(0);
-    setFeedback('');
+    // Keep what the user typed if the submission fails.
+    const saved = await onSubmit({ rating, feedback: feedback.trim() });
+    if (saved !== false) {
+      setRating(0);
+      setFeedback('');
+    }
   };
 
   return (
@@ -28,6 +31,8 @@ const ReviewForm = ({ onSubmit, loading = false }) => {
               whileHover={{ scale: 1.2 }}
               whileTap={{ scale: 0.9 }}
               onClick={() => setRating(star)}
+              aria-label={`Rate ${star} star${star > 1 ? 's' : ''}`}
+              aria-pressed={rating === star}
               onMouseEnter={() => setHoverRating(star)}
               onMouseLeave={() => setHoverRating(0)}
               className="p-1 transition-colors"

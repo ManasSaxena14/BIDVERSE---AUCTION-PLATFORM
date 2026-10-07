@@ -1,69 +1,44 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { useBids } from '../context/BidContext';
-import { useItems } from '../context/ItemContext';
+import { bidService } from '../services';
 import GamificationBadge, { calculateLevel, calculateBadges } from '../components/GamificationBadge';
+import PageHeader from '../components/PageHeader';
+import CountUp from '../components/fx/CountUp';
 import { Trophy, Crown, Medal, Award, Star } from 'lucide-react';
 
 const Leaderboard = () => {
-  const { bids, fetchBids } = useBids();
-  const { items, fetchItems } = useItems();
+  const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
+  // Public endpoint: ranking is computed server-side, so it works for guests
+  // and never ships every bid (or any email) to the browser.
   useEffect(() => {
-    Promise.all([
-      fetchBids({ limit: 1000 }),
-      fetchItems({ limit: 200 })
-    ]).catch(() => {}).finally(() => setLoading(false));
+    let cancelled = false;
+    bidService
+      .getLeaderboard({ limit: 50 })
+      .then((res) => !cancelled && setRows(res.leaderboard || []))
+      .catch(() => !cancelled && setError(true))
+      .finally(() => !cancelled && setLoading(false));
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  // Aggregate bidder stats
-  const bidderMap = {};
-  (bids || []).forEach((bid) => {
-    const userId = bid.user?._id || bid.user;
-    if (!userId) return;
-    if (!bidderMap[userId]) {
-      bidderMap[userId] = {
-        id: userId,
-        name: bid.user?.name || 'Anonymous',
-        email: bid.user?.email || '',
-        totalBids: 0,
-        itemMaxBids: {}, // Keep track of highest bid per item
-      };
-    }
-    bidderMap[userId].totalBids++;
-    
-    const itemId = bid.item?._id || bid.item;
-    if (itemId) {
-      if (!bidderMap[userId].itemMaxBids[itemId]) {
-        bidderMap[userId].itemMaxBids[itemId] = 0;
-      }
-      bidderMap[userId].itemMaxBids[itemId] = Math.max(bidderMap[userId].itemMaxBids[itemId], bid.amount || 0);
-    }
-  });
-
-  const leaderboard = Object.values(bidderMap)
-    .map((b) => {
-      // Calculate total portfolio volume as the sum of max bids per unique item
-      const totalAmount = Object.values(b.itemMaxBids).reduce((sum, val) => sum + val, 0);
-      const itemCount = Object.keys(b.itemMaxBids).length;
-      const level = calculateLevel(b.totalBids);
-      const badges = calculateBadges({ 
-        totalBids: b.totalBids, 
-        totalWins: itemCount, // Assuming item count as a proxy for participation win for gamification
-        highestBid: Math.max(...Object.values(b.itemMaxBids), 0),
-        rank: 999 // Rank will be assigned after sort
-      });
-      return {
-        ...b,
-        itemCount,
-        totalAmount,
-        level,
-        badges
-      };
-    })
-    .sort((a, b) => b.totalAmount - a.totalAmount)
-    .map((b, i) => ({ ...b, rank: i + 1 })); // Explicit rank assignment
+  const leaderboard = useMemo(
+    () =>
+      rows.map((row) => ({
+        ...row,
+        level: calculateLevel(row.totalBids),
+        badges: calculateBadges({
+          totalBids: row.totalBids,
+          totalWins: row.totalWins,
+          highestBid: row.highestBid,
+          rank: row.rank
+        })
+      })),
+    [rows]
+  );
 
   const podiumOrder = [1, 0, 2]; // silver, gold, bronze positions
   const topThree = leaderboard.slice(0, 3);
@@ -80,23 +55,14 @@ const Leaderboard = () => {
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-gold/5 rounded-[100%] blur-[120px] pointer-events-none" />
 
       <div className="section-container relative z-10 max-w-5xl">
-        {/* Header */}
-        <div className="text-center mb-20 flex flex-col items-center">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="inline-flex items-center gap-3 px-6 py-2.5 rounded-full bg-[#111111] border border-gold/20 mb-6 shadow-glow-gold-sm"
-          >
-            <Trophy className="w-4 h-4 text-gold" />
-            <span className="text-xs text-gold uppercase tracking-[0.25em] font-bold">Hall of Fame</span>
-          </motion.div>
-          <h1 className="text-5xl md:text-7xl font-black text-text-primary mb-6 font-display tracking-tight drop-shadow-xl">
-            Global Leaderboard
-          </h1>
-          <p className="text-lg text-text-secondary font-light max-w-xl mx-auto">
-            The most prestigious bidders on the platform. Status forged through legendary acquisitions.
-          </p>
-        </div>
+        <PageHeader
+          icon={Trophy}
+          eyebrow="Hall of Fame"
+          title="Global"
+          accent="Leaderboard"
+          subtitle="The most prestigious bidders on the platform. Status forged through legendary acquisitions."
+          className="mb-20"
+        />
 
         {loading ? (
           <div className="space-y-6">
@@ -107,8 +73,8 @@ const Leaderboard = () => {
         ) : leaderboard.length === 0 ? (
           <div className="glass-card max-w-lg mx-auto text-center py-24 border-[#1F1F1F]">
             <Trophy className="w-16 h-16 text-text-muted mx-auto mb-6 opacity-30" />
-            <h3 className="text-2xl font-black text-text-primary mb-3 font-display">Vacuum of Power</h3>
-            <p className="text-text-secondary font-light">No bids have been placed yet. The throne is empty.</p>
+            <h3 className="text-2xl font-black text-text-primary mb-3 font-display">{error ? 'Leaderboard unavailable' : 'Vacuum of Power'}</h3>
+            <p className="text-text-secondary font-light">{error ? 'We could not load the rankings. Please try again shortly.' : 'No bids have been placed yet. The throne is empty.'}</p>
           </div>
         ) : (
           <>
@@ -123,9 +89,9 @@ const Leaderboard = () => {
                   return (
                     <motion.div
                       key={bidder.id}
-                      initial={{ opacity: 0, y: 100 }}
+                      initial={{ opacity: 0, y: 120 }}
                       animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 1, delay: podiumIdx === 0 ? 0.2 : podiumIdx * 0.3, type: 'spring', damping: 15 }}
+                      transition={{ duration: 1.2, delay: 0.6 + (podiumIdx === 0 ? 0.35 : podiumIdx * 0.15), ease: [0.16, 1, 0.3, 1] }}
                       className={`flex flex-col items-center relative ${podiumIdx === 0 ? 'order-2 z-20 scale-110' : podiumIdx === 1 ? 'order-1 z-10' : 'order-3 z-10'} w-1/3 max-w-[220px]`}
                     >
                       {/* Ambient Dust particles specialized for podium */}
@@ -155,7 +121,7 @@ const Leaderboard = () => {
                         <p className="text-lg sm:text-xl font-black text-text-primary truncate w-full mb-1 tracking-tight">{bidder.name}</p>
                         <p className="text-[10px] text-text-muted font-black uppercase tracking-[0.3em] mb-3">{config.label}</p>
                         <div className={`text-2xl sm:text-3xl font-black font-display ${config.color} tracking-tighter drop-shadow-xl`}>
-                          ${bidder.totalAmount.toLocaleString()}
+                          <CountUp value={bidder.totalAmount} prefix="$" />
                         </div>
                       </div>
 
@@ -240,7 +206,13 @@ const Leaderboard = () => {
                               {bidder.level.name} LEVEL
                             </span>
                             <div className="w-24 h-1 bg-white/5 mt-2 rounded-full overflow-hidden">
-                               <div className="h-full bg-gold" style={{ width: `${Math.min((bidder.totalBids / (bidder.level.next || 100)) * 100, 100)}%` }} />
+                               <motion.div
+                                className="h-full bg-gradient-to-r from-gold-dim to-gold"
+                                initial={{ width: 0 }}
+                                whileInView={{ width: `${Math.min((bidder.totalBids / (bidder.level.next || 100)) * 100, 100)}%` }}
+                                viewport={{ once: true }}
+                                transition={{ duration: 1.2, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                              />
                             </div>
                          </div>
                       </div>

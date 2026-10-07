@@ -2,10 +2,10 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useItems } from '../context/ItemContext';
+import { CATEGORIES } from '../lib/categories';
 import { useToast } from '../context/ToastContext';
-import { Edit, Image, Tag, DollarSign, Calendar, FileText, Loader2, ArrowLeft } from 'lucide-react';
-
-const CATEGORIES = ['Electronics', 'Art', 'Jewelry', 'Vehicles', 'Fashion', 'Collectibles', 'Sports', 'Books', 'Music', 'Home', 'Other'];
+import { Edit, Loader2, ArrowLeft } from 'lucide-react';
+import { fromLocalInputValue, toLocalInputValue } from '../lib/datetime';
 
 const UpdateItem = () => {
   const { id } = useParams();
@@ -28,10 +28,10 @@ const UpdateItem = () => {
           startingPrice: item.startingPrice || '',
           category: item.category || '',
           image: item.image || '',
-          endDate: item.endDate ? new Date(item.endDate).toISOString().slice(0, 16) : '',
+          endDate: item.endDate ? toLocalInputValue(item.endDate) : '',
           status: item.status || 'active',
         });
-      } catch (err) {
+      } catch {
         addToast('Failed to load item', 'error');
         navigate(-1);
       } finally {
@@ -39,7 +39,7 @@ const UpdateItem = () => {
       }
     };
     load();
-  }, [id]);
+  }, [id, fetchItemById, addToast, navigate]);
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -51,6 +51,7 @@ const UpdateItem = () => {
       await updateItem(id, {
         ...formData,
         startingPrice: parseFloat(formData.startingPrice),
+        endDate: fromLocalInputValue(formData.endDate),
       });
       addToast('Auction updated successfully!', 'success');
       navigate(`/items/${id}`);
@@ -75,9 +76,10 @@ const UpdateItem = () => {
         </button>
 
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="glass-card p-8 relative overflow-hidden"
+          initial={{ opacity: 0, y: 30, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
+          className="glass-card border-beam p-8 relative overflow-hidden rounded-3xl"
         >
           <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-gold to-transparent" />
 
@@ -91,7 +93,7 @@ const UpdateItem = () => {
             </div>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <form onSubmit={handleSubmit} className="space-y-6 stagger-in">
             <div>
               <label className="block text-sm text-text-secondary mb-2" htmlFor="edit-title">Title</label>
               <input type="text" id="edit-title" name="title" value={formData.title} onChange={handleChange} required className="glass-input" />
@@ -123,7 +125,7 @@ const UpdateItem = () => {
               <input type="url" id="edit-image" name="image" value={formData.image} onChange={handleChange} className="glass-input" />
               {formData.image && (
                 <div className="mt-3 glass-card overflow-hidden">
-                  <img src={formData.image} alt="Preview" className="w-full h-40 object-cover" onError={(e) => e.target.style.display = 'none'} />
+                  <img key={formData.image} src={formData.image} alt="Preview" className="w-full h-40 object-cover" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
                 </div>
               )}
             </div>

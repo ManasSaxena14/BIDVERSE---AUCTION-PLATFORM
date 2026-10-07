@@ -11,9 +11,6 @@ const errorHandler = (err, req, res, next) => {
   /**
    * System Logs
    */
-  if (process.env.NODE_ENV === 'development') {
-    console.error(err);
-  }
 
   /**
    * Resource Identification Failures (Mongoose CastError)
@@ -39,9 +36,23 @@ const errorHandler = (err, req, res, next) => {
     error = new ErrorResponse(message, 400);
   }
 
-  res.status(error.statusCode || 500).json({
+  /**
+   * Malformed JSON bodies (body-parser) are client errors, not server errors
+   */
+  if (err.type === 'entity.parse.failed') {
+    error = new ErrorResponse('Malformed JSON request body.', 400);
+  }
+
+  // Honour status codes set by Express/middleware (err.status) as well as ours.
+  const statusCode = error.statusCode || err.statusCode || err.status || 500;
+
+  // Never leak internal details (driver errors, file paths…) to clients in production.
+  const hideDetails = statusCode >= 500 && process.env.NODE_ENV === 'production';
+  if (statusCode >= 500) console.error('[ERROR]', err);
+
+  res.status(statusCode).json({
     success: false,
-    message: error.message || 'Internal Protocol Error'
+    message: hideDetails ? 'Internal server error. Please try again later.' : error.message || 'Internal Protocol Error'
   });
 };
 

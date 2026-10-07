@@ -1,25 +1,34 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import PageHeader from '../components/PageHeader';
+import Reveal from '../components/fx/Reveal';
+import TiltCard from '../components/fx/TiltCard';
 import { useItems } from '../context/ItemContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { commissionService } from '../services';
+import CountUp from '../components/fx/CountUp';
 import AuctionTimer from '../components/AuctionTimer';
 import {
-  Package, Edit, Trash2, Eye, PlusCircle, Loader2, Tag, DollarSign
+  Package, Edit, Trash2, Eye, PlusCircle, Loader2, Tag
 } from 'lucide-react';
+import SafeImage from '../components/SafeImage';
 
 const ViewMyAuctions = () => {
   const { items, fetchItems, deleteItem, loading } = useItems();
   const { user } = useAuth();
   const { addToast } = useToast();
   const [pageLoading, setPageLoading] = useState(true);
+  const [settlements, setSettlements] = useState(null);
 
+  const userId = user?.id;
   useEffect(() => {
-    fetchItems({ createdBy: user?.id, limit: 100 })
+    if (!userId) return;
+    fetchItems({ createdBy: userId, limit: 100 })
       .catch(() => {})
       .finally(() => setPageLoading(false));
-  }, [user]);
+    commissionService.getCommissions().then(setSettlements).catch(() => {});
+  }, [userId, fetchItems]);
 
   const handleDelete = async (id) => {
     if (!window.confirm('Delete this auction and all its bids?')) return;
@@ -36,15 +45,37 @@ const ViewMyAuctions = () => {
   return (
     <div className="page-container" id="my-auctions-page">
       <div className="section-container">
-        <div className="flex items-center justify-between mb-8">
-          <div>
-            <h1 className="text-3xl font-bold text-text-primary">My Auctions</h1>
-            <p className="text-text-secondary text-sm mt-1">{myItems.length} items listed</p>
-          </div>
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-12">
+          <PageHeader
+            align="left"
+            tone="gold"
+            eyebrow={`${myItems.length} ${myItems.length === 1 ? 'item' : 'items'} listed`}
+            title="My"
+            accent="Auctions"
+            size="md"
+            flush
+          />
           <Link to="/create-item" className="btn-gold">
             <PlusCircle className="w-4 h-4" /> New Auction
           </Link>
         </div>
+
+        {settlements && settlements.count > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-10">
+            {[
+              { label: 'Total sales', value: settlements.summary.totalRevenue, tone: 'text-text-primary' },
+              { label: 'Your payout', value: settlements.summary.totalPayout, tone: 'text-neon-green' },
+              { label: 'Platform commission', value: settlements.summary.totalCommission, tone: 'text-gold' },
+            ].map((stat) => (
+              <div key={stat.label} className="glass-card p-5">
+                <p className="text-[10px] text-text-muted uppercase tracking-[0.2em] font-bold mb-1">{stat.label}</p>
+                <p className={`text-2xl font-black font-display ${stat.tone}`}>
+                  <CountUp value={stat.value} prefix="$" />
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
 
         {pageLoading || loading ? (
           <div className="flex items-center justify-center py-20">
@@ -64,16 +95,11 @@ const ViewMyAuctions = () => {
             {myItems.map((item, i) => {
               const isActive = item.status === 'active' && new Date(item.endDate) > new Date();
               return (
-                <motion.div
-                  key={item._id}
-                  initial={{ opacity: 0, y: 20 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ duration: 0.3, delay: i * 0.05 }}
-                  className="glass-card overflow-hidden group"
-                >
-                  <div className="relative h-40">
-                    <img src={item.image || 'https://images.unsplash.com/photo-1560472354-b33ff0c44a43?w=400&h=300&fit=crop'} alt={item.title} className="w-full h-full object-cover" />
+                <Reveal key={item._id} y={30} delay={(i % 3) * 0.07} className="h-full">
+                <TiltCard className="rounded-2xl h-full" max={4}>
+                <div className="glass-card overflow-hidden group h-full hover:border-gold/25 transition-colors duration-500">
+                  <div className="relative h-40 overflow-hidden">
+                    <SafeImage src={item.image} alt={item.title} className="w-full h-full object-cover transition-transform duration-[1200ms] ease-out-expo group-hover:scale-110" />
                     <div className="absolute inset-0 bg-gradient-to-t from-bg-deep/80 via-transparent" />
                     <div className="absolute top-3 left-3">
                       {isActive ? <span className="badge-green"><span className="w-1.5 h-1.5 rounded-full bg-neon-green" /> LIVE</span> : <span className="badge-danger">ENDED</span>}
@@ -106,7 +132,9 @@ const ViewMyAuctions = () => {
                       </button>
                     </div>
                   </div>
-                </motion.div>
+                </div>
+                </TiltCard>
+                </Reveal>
               );
             })}
           </div>

@@ -1,5 +1,7 @@
-import { motion } from 'framer-motion';
+import { useState } from 'react';
 import { Quote } from 'lucide-react';
+import Marquee from './fx/Marquee';
+import PageHeader from './PageHeader';
 
 const testimonials = [
   {
@@ -40,47 +42,61 @@ const testimonials = [
   },
 ];
 
-const Testimonials = () => {
-  // We duplicate the array to allow infinite seamless scrolling
-  const duplicatedTestimonials = [...testimonials, ...testimonials];
+const initials = (name) => name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
 
+const TestimonialCard = ({ t }) => {
+  // Remote portraits are hot-linked and can disappear; fall back to a monogram.
+  const [imageFailed, setImageFailed] = useState(false);
   return (
-    <section className="py-32 bg-[#050505] border-y border-[#1F1F1F] overflow-hidden" id="testimonials">
-      <div className="section-container relative z-10 mb-16 text-center">
-        <h2 className="text-4xl lg:text-6xl font-black text-text-primary font-display tracking-tight drop-shadow-md">
-          Endorsed by Elites
-        </h2>
-        <p className="text-lg text-text-secondary mt-4 max-w-2xl mx-auto font-light leading-relaxed">
-          The world's most influential personalities choose BidVerse for their most exclusive acquisitions.
-        </p>
+  <div className="w-[300px] md:w-[360px] shrink-0 mx-4 glass-card p-8 flex flex-col relative group hover:border-gold/25 transition-colors duration-500">
+    <Quote className="absolute top-6 right-6 w-8 h-8 text-gold/20 group-hover:text-gold/40 transition-colors duration-500" />
+    <p className="text-text-secondary font-light leading-relaxed mb-8 flex-1 italic text-sm md:text-base whitespace-normal">
+      &ldquo;{t.quote}&rdquo;
+    </p>
+    <div className="flex items-center gap-4 mt-auto">
+      <div className="w-12 h-12 rounded-full overflow-hidden border-2 border-gold/50 shadow-glow-gold-sm shrink-0">
+        {imageFailed ? (
+          <span className="w-full h-full flex items-center justify-center bg-gradient-gold text-bg-deep font-display font-black text-sm">
+            {initials(t.name)}
+          </span>
+        ) : (
+          <img
+            src={t.image}
+            alt={t.name}
+            className="w-full h-full object-cover object-top"
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            onError={() => setImageFailed(true)}
+          />
+        )}
       </div>
-
-      <div className="relative flex overflow-x-hidden group">
-        <div className="flex space-x-8 animate-scroll pl-8 py-4 w-max">
-          {duplicatedTestimonials.map((t, idx) => (
-            <div
-              key={idx}
-              className="w-[300px] md:w-[350px] shrink-0 glass-card p-8 flex flex-col relative"
-            >
-              <Quote className="absolute top-6 right-6 w-8 h-8 text-gold/20" />
-              <p className="text-text-secondary font-light leading-relaxed mb-8 flex-1 italic text-sm md:text-base">
-                "{t.quote}"
-              </p>
-              <div className="flex items-center gap-4 mt-auto">
-                <div className="w-12 h-12 rounded-full overflow-hidden border-2 border-gold/50 shadow-glow-gold-sm shrink-0">
-                  <img src={t.image} alt={t.name} className="w-full h-full object-cover object-top" loading="lazy" />
-                </div>
-                <div>
-                  <h4 className="font-bold text-text-primary font-display text-sm uppercase tracking-wide">{t.name}</h4>
-                  <span className="text-xs text-text-muted">{t.title}</span>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
+      <div>
+        <h4 className="font-bold text-text-primary font-display text-sm uppercase tracking-wide">{t.name}</h4>
+        <span className="text-xs text-text-muted">{t.title}</span>
       </div>
-    </section>
+    </div>
+  </div>
   );
 };
+
+const Testimonials = () => (
+  <section className="py-32 bg-[#050505] border-y border-[#1F1F1F] overflow-hidden" id="testimonials">
+    <div className="section-container relative z-10 mb-16">
+      <PageHeader
+        as="h2"
+        size="md"
+        title="Endorsed by"
+        accent="Elites"
+        subtitle="The world's most influential personalities choose BidVerse for their most exclusive acquisitions."
+      />
+    </div>
+
+    <Marquee duration={60} className="py-4">
+      {testimonials.map((t) => (
+        <TestimonialCard key={t.name} t={t} />
+      ))}
+    </Marquee>
+  </section>
+);
 
 export default Testimonials;

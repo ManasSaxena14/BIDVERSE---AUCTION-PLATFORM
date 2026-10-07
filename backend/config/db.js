@@ -1,18 +1,26 @@
 const mongoose = require('mongoose');
 
 /**
- * Enterprise Database Connectivity Configuration
- * Establishes a secure, persistent connection to MongoDB Atlas.
+ * Connects to MongoDB and resolves once ready. A failed initial connection is
+ * fatal (the API is useless without its database), but a connection that
+ * drops later is left to the driver's built-in reconnection.
  */
 const connectDB = async () => {
+  if (!process.env.MONGO_URI) {
+    console.error('[DATABASE] MONGO_URI is not set. Copy .env.example to .env and fill it in.');
+    process.exit(1);
+  }
+
+  mongoose.connection.on('disconnected', () => console.warn('[DATABASE] Connection lost — driver will retry.'));
+  mongoose.connection.on('reconnected', () => console.log('[DATABASE] Connection restored.'));
+
   try {
     const conn = await mongoose.connect(process.env.MONGO_URI, {
-      autoIndex: true, // Build indexes automatically (useful for development)
+      autoIndex: true,
+      serverSelectionTimeoutMS: 10000
     });
-
-    if (process.env.NODE_ENV === 'development') {
-      console.log(`[DATABASE] Connectivity Established: ${conn.connection.host}`);
-    }
+    console.log(`[DATABASE] Connected: ${conn.connection.host}/${conn.connection.name}`);
+    return conn;
   } catch (error) {
     console.error(`[DATABASE] Critical Failure: ${error.message}`);
     process.exit(1);
@@ -20,4 +28,3 @@ const connectDB = async () => {
 };
 
 module.exports = connectDB;
-

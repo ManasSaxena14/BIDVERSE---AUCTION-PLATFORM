@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { Crown, TrendingUp, User } from 'lucide-react';
+import { Crown, TrendingUp } from 'lucide-react';
 import { format } from 'date-fns';
 
 const BidList = ({ bids = [], showItem = false }) => {

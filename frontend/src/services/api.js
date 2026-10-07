@@ -47,13 +47,14 @@ api.interceptors.response.use(
   (error) => {
     const { response } = error;
 
-    if (response?.status === 401) {
-      console.warn('[API] Authentication Link Terminated: Unauthorized Access.');
+    // Only an *existing* session that the server rejects counts as "expired".
+    // A failed login attempt (wrong password) is also a 401 but has no token,
+    // and must show its error instead of reloading the page.
+    if (response?.status === 401 && localStorage.getItem('token')) {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
-      
-      // Prevent recursive redirect if already on login page
-      if (!window.location.pathname.includes('/login')) {
+
+      if (!window.location.pathname.startsWith('/login')) {
         window.location.href = '/login?expired=true';
       }
     }

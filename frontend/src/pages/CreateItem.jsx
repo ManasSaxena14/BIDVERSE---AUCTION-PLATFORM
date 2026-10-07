@@ -2,13 +2,13 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useItems } from '../context/ItemContext';
+import { CATEGORIES } from '../lib/categories';
+import { fromLocalInputValue, toLocalInputValue } from '../lib/datetime';
 import { useToast } from '../context/ToastContext';
 import {
   PlusCircle, Image, Tag, DollarSign, Calendar, FileText,
   Loader2, ArrowLeft, Sparkles
 } from 'lucide-react';
-
-const CATEGORIES = ['Electronics', 'Art', 'Jewelry', 'Vehicles', 'Fashion', 'Collectibles', 'Sports', 'Books', 'Music', 'Home', 'Other'];
 
 const CreateItem = () => {
   const { createItem, loading } = useItems();
@@ -28,6 +28,7 @@ const CreateItem = () => {
       await createItem({
         ...formData,
         startingPrice: parseFloat(formData.startingPrice),
+        endDate: fromLocalInputValue(formData.endDate),
       });
       addToast('Auction created successfully!', 'success');
       navigate('/my-auctions');
@@ -44,9 +45,10 @@ const CreateItem = () => {
         </button>
 
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="glass-card p-8 relative overflow-hidden"
+          initial={{ opacity: 0, y: 30, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
+          className="glass-card border-beam p-8 relative overflow-hidden rounded-3xl"
         >
           <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-gold to-transparent" />
 
@@ -60,7 +62,7 @@ const CreateItem = () => {
             </div>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <form onSubmit={handleSubmit} className="space-y-6 stagger-in">
             {/* Title */}
             <div>
               <label className="block text-sm text-text-secondary mb-2" htmlFor="item-title">
@@ -151,7 +153,8 @@ const CreateItem = () => {
               />
               {formData.image && (
                 <div className="mt-3 glass-card overflow-hidden">
-                  <img src={formData.image} alt="Preview" className="w-full h-40 object-cover" onError={(e) => e.target.style.display = 'none'} />
+                  {/* keyed by URL so a corrected link is shown again after a bad one */}
+                  <img key={formData.image} src={formData.image} alt="Preview" className="w-full h-40 object-cover" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
                 </div>
               )}
             </div>
@@ -163,6 +166,7 @@ const CreateItem = () => {
               </label>
               <input
                 type="datetime-local"
+                min={toLocalInputValue(Date.now() + 5 * 60000)}
                 id="item-enddate"
                 name="endDate"
                 value={formData.endDate}

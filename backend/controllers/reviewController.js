@@ -1,7 +1,6 @@
 const asyncHandler = require('express-async-handler');
 const Review = require('../models/Review');
 const AuctionItem = require('../models/AuctionItem');
-const User = require('../models/User');
 const ErrorResponse = require('../utils/errorResponse');
 
 /**
@@ -16,7 +15,7 @@ const createReview = asyncHandler(async (req, res, next) => {
   /**
    * Validation: Compliance rating must align with protocol standards [1-5]
    */
-  if (rating < 1 || rating > 5) {
+  if (!Number.isInteger(Number(rating)) || rating < 1 || rating > 5) {
     return next(new ErrorResponse('Compliance Failure: Rating must be constrained between 1 and 5.', 400));
   }
 
@@ -49,6 +48,10 @@ const createReview = asyncHandler(async (req, res, next) => {
   }
 
   const auctioneerId = auction.createdBy;
+
+  if (await Review.exists({ auctionId, reviewerId: userId })) {
+    return next(new ErrorResponse('You have already reviewed this auction.', 400));
+  }
 
   const review = await Review.create({
     rating,
