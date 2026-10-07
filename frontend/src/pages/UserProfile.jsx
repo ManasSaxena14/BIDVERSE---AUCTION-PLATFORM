@@ -1,29 +1,41 @@
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import CountUp from '../components/fx/CountUp';
 import { useAuth } from '../context/AuthContext';
 import { useBids } from '../context/BidContext';
 import { useItems } from '../context/ItemContext';
+import { useToast } from '../context/ToastContext';
 import GamificationBadge, { calculateBadges, calculateLevel } from '../components/GamificationBadge';
 import {
-  User, Mail, Shield, Edit, Gavel, TrendingUp, DollarSign,
-  Calendar, Award, ChevronRight, BarChart3, Clock
+  Mail, Shield, Edit, Gavel, TrendingUp, DollarSign,
+  ChevronRight, BarChart3, Undo2
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 
 const UserProfile = () => {
   const { user } = useAuth();
-  const { bids, fetchBids } = useBids();
+  const { bids, fetchBids, deleteBid } = useBids();
   const { items, fetchItems } = useItems();
-  const [loading, setLoading] = useState(true);
+  const { addToast } = useToast();
+  const userId = user?.id;
 
   useEffect(() => {
-    Promise.all([
-      fetchBids({ user: user?.id, limit: 500 }),
-      fetchItems({ limit: 200 })
-    ]).catch(() => {}).finally(() => setLoading(false));
-  }, [user]);
+    if (!userId) return;
+    fetchBids({ user: userId, sort: 'recent' }).catch(() => {});
+    fetchItems({ createdBy: userId, limit: 100 }).catch(() => {});
+  }, [userId, fetchBids, fetchItems]);
+
+  const handleWithdraw = async (bid) => {
+    if (!window.confirm(`Withdraw your $${bid.amount?.toLocaleString()} bid on "${bid.item?.title}"?`)) return;
+    try {
+      await deleteBid(bid._id);
+      addToast('Bid withdrawn', 'success');
+    } catch (err) {
+      addToast(err.response?.data?.message || 'Failed to withdraw bid', 'error');
+    }
+  };
 
   const userBids = (bids || []).filter(b => (b.user?._id || b.user) === user?.id);
   const userItems = (items || []).filter(i => i.createdBy?._id === user?.id || i.createdBy === user?.id);
@@ -74,6 +86,7 @@ const UserProfile = () => {
           <motion.div
             initial={{ opacity: 0, x: -30 }}
             animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
             className="lg:col-span-1 space-y-6"
           >
             {/* Profile Info */}
@@ -106,9 +119,11 @@ const UserProfile = () => {
                 </div>
                 {level.next && (
                   <div className="w-full h-2 bg-white/5 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-gradient-gold rounded-full transition-all duration-500"
-                      style={{ width: `${(level.xp / level.next) * 100}%` }}
+                    <motion.div
+                      className="h-full bg-gradient-gold rounded-full"
+                      initial={{ width: 0 }}
+                      animate={{ width: `${(level.xp / level.next) * 100}%` }}
+                      transition={{ duration: 1.4, delay: 0.5, ease: [0.16, 1, 0.3, 1] }}
                     />
                   </div>
                 )}
@@ -141,23 +156,23 @@ const UserProfile = () => {
           <motion.div
             initial={{ opacity: 0, x: 30 }}
             animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: 0.1 }}
+            transition={{ duration: 0.9, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
             className="lg:col-span-2 space-y-6"
           >
             {/* Stats Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               {[
                 { icon: Gavel, label: 'Total Bids', value: userBids.length, color: 'text-neon-green' },
-                { icon: DollarSign, label: 'Total Spent', value: `$${totalSpent.toLocaleString()}`, color: 'text-gold' },
-                { icon: TrendingUp, label: 'Highest Bid', value: `$${highestBid.toLocaleString()}`, color: 'text-neon-purple' },
+                { icon: DollarSign, label: 'Bid Volume', value: totalSpent, prefix: '$', color: 'text-gold' },
+                { icon: TrendingUp, label: 'Highest Bid', value: highestBid, prefix: '$', color: 'text-neon-purple' },
                 { icon: BarChart3, label: 'Auctions', value: userItems.length, color: 'text-neon-cyan' },
               ].map((stat, i) => {
                 const Icon = stat.icon;
                 return (
-                  <div key={i} className="glass-card p-4">
+                  <div key={i} className="glass-card p-4 hover:border-gold/25 hover:-translate-y-1 transition-all duration-500 ease-out-expo">
                     <Icon className={`w-5 h-5 ${stat.color} mb-2`} />
                     <p className="text-xs text-text-muted">{stat.label}</p>
-                    <p className="text-lg font-bold text-text-primary font-display">{stat.value}</p>
+                    <p className="text-lg font-bold text-text-primary font-display"><CountUp value={Number(stat.value) || 0} prefix={stat.prefix} /></p>
                   </div>
                 );
               })}
@@ -213,11 +228,14 @@ const UserProfile = () => {
                 <p className="text-sm text-text-muted text-center py-8">No bids placed yet</p>
               ) : (
                 <div className="space-y-2">
-                  {userBids.slice(0, 10).map((bid, i) => (
+                  {userBids.slice(0, 10).map((bid) => {
+                    const live = bid.item?.status === 'active' && new Date(bid.item?.endDate) > new Date();
+                    const leading = bid.amount >= (bid.item?.currentBid || 0);
+                    return (
+                    <div key={bid._id} className="flex items-center gap-2">
                     <Link
-                      key={bid._id}
                       to={`/items/${bid.item?._id || bid.item}`}
-                      className="flex items-center gap-4 p-3 rounded-xl hover:bg-white/3 transition-colors group"
+                      className="flex-1 min-w-0 flex items-center gap-4 p-3 rounded-xl hover:bg-white/3 transition-colors group"
                     >
                       <div className="w-8 h-8 rounded-lg bg-gold-100 flex items-center justify-center">
                         <Gavel className="w-4 h-4 text-gold" />
@@ -227,7 +245,12 @@ const UserProfile = () => {
                           {bid.item?.title || 'Auction Item'}
                         </p>
                         <p className="text-[10px] text-text-muted">
-                          {bid.createdAt ? format(new Date(bid.createdAt), 'MMM d, yyyy h:mm a') : ''}
+                          {format(new Date(bid.updatedAt || bid.createdAt), 'MMM d, yyyy h:mm a')}
+                          {live && (
+                            <span className={`ml-2 font-bold uppercase tracking-wider ${leading ? 'text-neon-green' : 'text-red-400'}`}>
+                              {leading ? 'Leading' : 'Outbid'}
+                            </span>
+                          )}
                         </p>
                       </div>
                       <span className="text-sm font-bold gradient-text-gold font-display">
@@ -235,7 +258,19 @@ const UserProfile = () => {
                       </span>
                       <ChevronRight className="w-4 h-4 text-text-muted" />
                     </Link>
-                  ))}
+                    {live && (
+                      <button
+                        onClick={() => handleWithdraw(bid)}
+                        className="p-2 rounded-lg text-text-muted hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                        title="Withdraw bid"
+                        aria-label={`Withdraw bid on ${bid.item?.title}`}
+                      >
+                        <Undo2 className="w-4 h-4" />
+                      </button>
+                    )}
+                    </div>
+                    );
+                  })}
                 </div>
               )}
             </div>

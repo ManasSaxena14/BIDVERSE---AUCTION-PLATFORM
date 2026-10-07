@@ -1,6 +1,7 @@
 const express = require('express');
 const {
   createBid,
+  getLeaderboard,
   getBids,
   getBidById,
   updateBid,
@@ -24,6 +25,7 @@ router.post(
   createBid
 );
 
+router.get('/leaderboard', getLeaderboard);
 router.get('/', protect, getBids);
 router.get('/:id', protect, getBidById);
 

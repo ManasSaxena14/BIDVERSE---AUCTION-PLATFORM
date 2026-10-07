@@ -1,107 +1,143 @@
-const express = require('express');
 const dotenv = require('dotenv');
-const cors = require('cors');
-const helmet = require('helmet');
-const rateLimit = require('express-rate-limit');
-const connectDB = require('./config/db');
-
 dotenv.config();
 
-/**
- * Initialize core infrastructure
- */
-connectDB();
+const express = require('express');
+const cors = require('cors');
+const helmet = require('helmet');
+const mongoose = require('mongoose');
+const rateLimit = require('express-rate-limit');
+const connectDB = require('./config/db');
+const errorHandler = require('./middleware/errorMiddleware');
+const ErrorResponse = require('./utils/errorResponse');
+const AuctionItem = require('./models/AuctionItem');
+
+if (!process.env.JWT_SECRET) {
+  console.error('[CONFIG] JWT_SECRET is not set. Refusing to start without it.');
+  process.exit(1);
+}
 
 const app = express();
+const isProd = process.env.NODE_ENV === 'production';
+
+// Behind Render/Vercel/nginx the client IP arrives via X-Forwarded-For;
+// without this every user shares one rate-limit bucket.
+app.set('trust proxy', 1);
+
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 
 /**
- * Security Protocols
+ * Rate limiting. A single-page app legitimately makes many reads per page, so
+ * the global ceiling is generous; only credential and write endpoints are tight.
  */
-app.use(helmet()); 
+const makeLimiter = (max, message) =>
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, message }
+  });
+
+const globalLimit = Number(process.env.RATE_LIMIT_MAX) || (isProd ? 600 : 5000);
+app.use('/api/', makeLimiter(globalLimit, 'Too many requests, please try again later.'));
+
+const authLimiter = makeLimiter(isProd ? 30 : 300, 'Too many authentication attempts, please try again later.');
+app.use('/api/auth/login', authLimiter);
+app.use('/api/auth/signup', authLimiter);
+
+const writeLimiter = makeLimiter(isProd ? 120 : 1000, 'Too many bid submissions, slow down.');
+app.use('/api/bids', (req, res, next) => (req.method === 'GET' ? next() : writeLimiter(req, res, next)));
+app.use('/api/chat', makeLimiter(isProd ? 40 : 400, 'Chat limit reached, please try again later.'));
 
 /**
- * Standard Rate Limiting
+ * CORS: comma-separated ALLOWED_ORIGINS (defaults to the Vite dev server).
  */
-const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000, 
-  max: 100, 
-  message: 'Too many requests from this IP, please try again after 15 minutes'
-});
-app.use('/api/', limiter);
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:3000')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
 
-/**
- * Strict Rate Limiting (Authentication & Bidding)
- */
-const strictLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 30, 
-  message: 'Exceeded request limit for sensitive operations.'
-});
-app.use('/api/auth/login', strictLimiter);
-app.use('/api/auth/signup', strictLimiter);
-app.use('/api/bids', strictLimiter);
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+      return callback(new ErrorResponse('CORS violation: Access Denied', 403));
+    },
+    credentials: true,
+    optionsSuccessStatus: 200
+  })
+);
 
-/**
- * Cross-Origin Resource Sharing (CORS) Configuration
- */
-const corsOptions = {
-  origin: function (origin, callback) {
-    if (!origin) return callback(null, true);
-    
-    const allowedOrigins = process.env.ALLOWED_ORIGINS 
-      ? process.env.ALLOWED_ORIGINS.split(',') 
-      : ['http://localhost:3000'];
-    
-    if (allowedOrigins.indexOf(origin) !== -1 || !origin) {
-      callback(null, true);
-    } else {
-      callback(new Error('CORS violation: Access Denied'));
-    }
-  },
-  credentials: true,
-  optionsSuccessStatus: 200
-};
-
-app.use(cors(corsOptions));
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
 
-const errorHandler = require('./middleware/errorMiddleware');
-
 /**
- * Global Routing Table
+ * Routes
  */
 app.use('/api/auth', require('./routes/authRoutes'));
 app.use('/api/items', require('./routes/itemRoutes'));
 app.use('/api/bids', require('./routes/bidRoutes'));
-app.use('/api/users', require('./routes/userRoutes'));
 app.use('/api/superadmin', require('./routes/superadminRoutes'));
 app.use('/api/commissions', require('./routes/commissionRoutes'));
 app.use('/api/reviews', require('./routes/reviewRoutes'));
 app.use('/api/chat', require('./routes/chatRoutes'));
 
-app.get('/', (req, res) => {
-  res.json({
-    message: 'BidVerse Institutional API',
-    version: '1.0.0',
-    status: 'Operational'
+// Liveness + database readiness, for hosting platforms and monitoring.
+app.get('/api/health', (req, res) => {
+  const states = ['disconnected', 'connected', 'connecting', 'disconnecting'];
+  const db = states[mongoose.connection.readyState] || 'unknown';
+  res.status(db === 'connected' ? 200 : 503).json({
+    success: db === 'connected',
+    status: db === 'connected' ? 'ok' : 'degraded',
+    database: db,
+    uptime: Math.round(process.uptime())
   });
 });
 
-/**
- * Final Middleware Layer (Error Handling & 404)
- */
-app.use(errorHandler);
+app.get('/', (req, res) => {
+  res.json({ message: 'BidVerse API', version: '1.0.0', status: 'Operational' });
+});
 
 app.use((req, res) => {
-  res.status(404).json({ 
-    success: false,
-    message: 'Resource link terminated: Route not found' 
-  });
+  res.status(404).json({ success: false, message: 'Resource link terminated: Route not found' });
 });
 
+app.use(errorHandler);
+
+/**
+ * Boot: database first, then HTTP, then the settlement scheduler.
+ */
 const PORT = process.env.PORT || 6001;
-app.listen(PORT, () => {
-  console.log(`[TERMINAL] System active on port ${PORT}`);
-  console.log(`[STATUS] Environment: ${process.env.NODE_ENV || 'development'}`);
-});
+let server;
+let settlementTimer;
+
+const start = async () => {
+  await connectDB();
+
+  // Close expired auctions (and create their commission records) on a timer,
+  // so state is correct even when nobody is loading pages.
+  const settle = () =>
+    AuctionItem.updateExpiredItems().catch((err) => console.error('[SETTLEMENT]', err.message));
+  await settle();
+  settlementTimer = setInterval(settle, 60 * 1000);
+  settlementTimer.unref();
+
+  server = app.listen(PORT, () => {
+    console.log(`[SERVER] Listening on port ${PORT} (${process.env.NODE_ENV || 'development'})`);
+  });
+};
+
+const shutdown = (signal) => {
+  console.log(`[SERVER] ${signal} received, shutting down.`);
+  clearInterval(settlementTimer);
+  const done = () => mongoose.connection.close(false).finally(() => process.exit(0));
+  if (server) server.close(done);
+  else done();
+  setTimeout(() => process.exit(1), 10000).unref();
+};
+['SIGINT', 'SIGTERM'].forEach((sig) => process.on(sig, () => shutdown(sig)));
+process.on('unhandledRejection', (err) => console.error('[UNHANDLED]', err));
+
+start();
+
+module.exports = app;

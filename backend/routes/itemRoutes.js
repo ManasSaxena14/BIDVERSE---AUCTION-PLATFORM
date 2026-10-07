@@ -1,6 +1,7 @@
 const express = require('express');
 const {
   createItem,
+  getCategories,
   getItems,
   getItemById,
   updateItem,
@@ -17,6 +18,7 @@ const router = express.Router();
  * Public Asset Discovery Routes
  */
 router.get('/', getItems);
+router.get('/categories', getCategories);
 router.get('/:id', getItemById);
 
 /**

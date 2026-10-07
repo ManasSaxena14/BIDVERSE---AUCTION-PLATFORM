@@ -4,6 +4,7 @@ const AuctionItem = require('../models/AuctionItem');
 const Bid = require('../models/Bid');
 const Commission = require('../models/Commission');
 const ErrorResponse = require('../utils/errorResponse');
+const escapeRegex = require('../utils/escapeRegex');
 
 /**
  * @desc    Compile global platform governance statistics
@@ -234,13 +235,14 @@ const getAllUsers = asyncHandler(async (req, res, next) => {
   const query = {};
   if (role) query.role = role;
   if (search) {
+    const pattern = escapeRegex(String(search).slice(0, 100));
     query.$or = [
-      { name: { $regex: search, $options: 'i' } },
-      { email: { $regex: search, $options: 'i' } }
+      { name: { $regex: pattern, $options: 'i' } },
+      { email: { $regex: pattern, $options: 'i' } }
     ];
   }
-  const pageNum = parseInt(page);
-  const limitNum = parseInt(limit);
+  const pageNum = Math.max(parseInt(page) || 1, 1);
+  const limitNum = Math.min(Math.max(parseInt(limit) || 20, 1), 100);
   const skip = (pageNum - 1) * limitNum;
 
   const users = await User.find(query)
@@ -270,6 +272,9 @@ const updateUserRole = asyncHandler(async (req, res, next) => {
   const { role } = req.body;
   if (!['bidder', 'auctioneer', 'superadmin'].includes(role)) {
     return next(new ErrorResponse('Governance Error: Invalid role parameters provided.', 400));
+  }
+  if (req.params.id === req.user._id.toString()) {
+    return next(new ErrorResponse('Protocol Violation: Governance cannot change their own role.', 400));
   }
   const user = await User.findByIdAndUpdate(
     req.params.id,
@@ -319,6 +324,9 @@ const toggleUserStatus = asyncHandler(async (req, res, next) => {
  * @access  Private (Superadmin)
  */
 const deleteUser = asyncHandler(async (req, res, next) => {
+  if (req.params.id === req.user._id.toString()) {
+    return next(new ErrorResponse('Protocol Violation: Governance cannot delete their own identity.', 400));
+  }
   const user = await User.findById(req.params.id);
   if (!user) {
     return next(new ErrorResponse('Registry Failure: Targeted identifier not found.', 404));
@@ -382,13 +390,10 @@ const forceDeleteBid = asyncHandler(async (req, res, next) => {
   const highestBid = await Bid.findOne({ item: bid.item }).sort({ amount: -1 });
   const auctionItem = await AuctionItem.findById(bid.item);
 
-  if (highestBid) {
-    auctionItem.currentBid = highestBid.amount;
-  } else {
-    auctionItem.currentBid = auctionItem.startingPrice;
+  if (auctionItem) {
+    auctionItem.currentBid = highestBid ? highestBid.amount : auctionItem.startingPrice;
+    await auctionItem.save();
   }
-
-  await auctionItem.save();
 
   res.status(200).json({
     success: true,

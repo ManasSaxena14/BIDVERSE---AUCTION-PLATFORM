@@ -1,114 +1,110 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Clock, TrendingUp, Tag, Eye } from 'lucide-react';
+import { Tag, Eye, ArrowUpRight } from 'lucide-react';
 import AuctionTimer from './AuctionTimer';
+import TiltCard from './fx/TiltCard';
+import { EASE_OUT_EXPO } from '../lib/env';
+import { categoryMeta } from '../lib/categories';
+import SafeImage from './SafeImage';
 
 const ItemCard = ({ item, index = 0 }) => {
   if (!item) return null;
 
   const isActive = item.status === 'active' && new Date(item.endDate) > new Date();
-  const isEnding = isActive && (new Date(item.endDate) - Date.now()) < 3600000;
-
-  const categoryColors = {
-    'Electronics': 'badge-cyan',
-    'Art': 'badge-purple',
-    'Jewelry': 'badge-gold',
-    'Vehicles': 'badge-green',
-    'Fashion': 'badge-purple',
-    'Collectibles': 'badge-gold',
-    'Sports': 'badge-green',
-    'Books': 'badge-cyan',
-  };
-
-  const badgeClass = categoryColors[item.category] || 'badge-gold';
+  const isEnding = isActive && new Date(item.endDate) - Date.now() < 3600000;
+  const badgeClass = categoryMeta(item.category).badge;
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 20 }}
+      initial={{ opacity: 0, y: 40 }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true }}
-      transition={{ duration: 0.4, delay: index * 0.05 }}
-      whileHover={{ y: -4 }}
-      className="group"
+      viewport={{ once: true, margin: '-60px' }}
+      transition={{ duration: 0.8, delay: Math.min(index, 8) * 0.06, ease: EASE_OUT_EXPO }}
+      className="group h-full"
     >
-      <Link to={`/items/${item._id}`} className="block" id={`item-card-${item._id}`}>
-        <div className="glass-card overflow-hidden transition-all duration-300 group-hover:border-gold/20 group-hover:shadow-glow-gold-sm">
-          {/* Image Container */}
-          <div className="relative h-72 overflow-hidden border-b border-glass-border">
-            <img
-              src={item.image || 'https://images.unsplash.com/photo-1560472354-b33ff0c44a43?w=400&h=300&fit=crop'}
-              alt={item.title}
-              className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
-              loading="lazy"
-            />
-            {/* Gradient Overlay */}
-            <div className="absolute inset-0 bg-gradient-to-t from-bg-deep/90 via-transparent to-transparent" />
+      <TiltCard className="rounded-2xl h-full">
+        <Link to={`/items/${item._id}`} className="block h-full" id={`item-card-${item._id}`}>
+          <div className="glass-card overflow-hidden h-full transition-[border-color,box-shadow] duration-500 group-hover:border-gold/25 group-hover:shadow-[0_24px_60px_-12px_rgba(0,0,0,0.8),0_0_40px_-8px_rgba(250,204,21,0.18)]">
+            {/* Image */}
+            <div className="relative h-72 overflow-hidden border-b border-glass-border">
+              <SafeImage
+                src={item.image}
+                alt={item.title}
+                className="w-full h-full object-cover transition-transform duration-[1200ms] ease-out-expo group-hover:scale-110"
+                loading="lazy"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-bg-deep/90 via-transparent to-transparent" />
 
-            {/* Status Badge */}
-            <div className="absolute top-3 left-3">
-              {isActive ? (
-                <span className={`badge-green font-black uppercase tracking-widest ${isEnding ? '!bg-red-500/12 !text-red-400 !border-red-500/20 animate-pulse' : ''}`}>
-                  <span className={`w-1.5 h-1.5 rounded-full ${isEnding ? 'bg-red-400' : 'bg-neon-green'}`} />
-                  {isEnding ? 'ENDING SOON' : 'LIVE'}
+              <div className="absolute top-3 left-3">
+                {isActive ? (
+                  <span className={`badge-green font-black uppercase tracking-widest ${isEnding ? '!bg-red-500/12 !text-red-400 !border-red-500/20' : ''}`}>
+                    <span className="relative flex w-1.5 h-1.5">
+                      <span className={`absolute inline-flex h-full w-full rounded-full opacity-75 animate-ping ${isEnding ? 'bg-red-400' : 'bg-neon-green'}`} />
+                      <span className={`relative inline-flex w-1.5 h-1.5 rounded-full ${isEnding ? 'bg-red-400' : 'bg-neon-green'}`} />
+                    </span>
+                    {isEnding ? 'ENDING SOON' : 'LIVE'}
+                  </span>
+                ) : (
+                  <span className="badge-danger font-black uppercase tracking-widest">ENDED</span>
+                )}
+              </div>
+
+              <div className="absolute top-3 right-3">
+                <span className={badgeClass}>
+                  <Tag className="w-3 h-3" />
+                  {item.category}
                 </span>
-              ) : (
-                <span className="badge-danger font-black uppercase tracking-widest">ENDED</span>
+              </div>
+
+              {isActive && (
+                <div className="absolute bottom-3 left-3">
+                  <AuctionTimer endDate={item.endDate} size="sm" />
+                </div>
+              )}
+
+              {/* Hover CTA */}
+              <div className="absolute bottom-3 right-3 w-10 h-10 rounded-full bg-gold text-bg-deep flex items-center justify-center translate-y-4 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-500 ease-out-expo shadow-glow-gold">
+                <ArrowUpRight className="w-5 h-5" />
+              </div>
+            </div>
+
+            {/* Content */}
+            <div className="p-6 space-y-4">
+              <h3 className="text-xl font-bold text-text-primary truncate group-hover:text-gold transition-colors duration-300 font-display tracking-tight">
+                {item.title}
+              </h3>
+
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs text-text-muted uppercase tracking-widest font-semibold mb-1">Current Bid</p>
+                  <p className="text-3xl font-black gradient-text-gold font-display tabular-nums">
+                    ${(item.currentBid || item.startingPrice || 0).toLocaleString()}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 text-text-secondary bg-[#1A1A1A]/80 backdrop-blur-sm px-3 py-1.5 rounded-lg border border-[#1F1F1F]">
+                  <Eye className="w-4 h-4 text-neon-purple" />
+                  <span className="text-sm font-bold">{item.bids?.length || item.totalBids || 0} bids</span>
+                </div>
+              </div>
+
+              {item.createdBy && (
+                <div className="flex items-center gap-3 pt-4 mt-2 border-t border-[#1F1F1F]">
+                  <div className="w-8 h-8 rounded-full bg-gradient-gold flex items-center justify-center shadow-glow-gold-sm">
+                    <span className="text-xs font-black text-bg-deep font-display">
+                      {item.createdBy.name?.charAt(0).toUpperCase()}
+                    </span>
+                  </div>
+                  <div className="flex flex-col min-w-0">
+                    <span className="text-[10px] text-text-muted uppercase tracking-widest font-bold">Curator</span>
+                    <span className="text-sm font-bold text-text-primary truncate">{item.createdBy.name}</span>
+                  </div>
+                </div>
               )}
             </div>
-
-            {/* Category */}
-            <div className="absolute top-3 right-3">
-              <span className={badgeClass}>
-                <Tag className="w-3 h-3" />
-                {item.category}
-              </span>
-            </div>
-
-            {/* Timer Overlay */}
-            {isActive && (
-              <div className="absolute bottom-3 left-3">
-                <AuctionTimer endDate={item.endDate} size="sm" />
-              </div>
-            )}
           </div>
-
-          {/* Content */}
-          <div className="p-6 space-y-4">
-            <h3 className="text-xl font-bold text-text-primary truncate group-hover:text-gold transition-colors font-display tracking-tight">
-              {item.title}
-            </h3>
-
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs text-text-muted uppercase tracking-widest font-semibold mb-1">Current Bid</p>
-                <p className="text-3xl font-black gradient-text-gold font-display drop-shadow-md">
-                  ${(item.currentBid || item.startingPrice || 0).toLocaleString()}
-                </p>
-              </div>
-              <div className="flex items-center gap-1.5 text-text-secondary bg-[#1A1A1A]/80 backdrop-blur-sm px-3 py-1.5 rounded-lg border border-[#1F1F1F]">
-                <Eye className="w-4 h-4 text-neon-purple" />
-                <span className="text-sm font-bold">{item.bids?.length || item.totalBids || 0} bids</span>
-              </div>
-            </div>
-
-            {/* Seller Info */}
-            {item.createdBy && (
-              <div className="flex items-center gap-3 pt-4 mt-2 border-t border-[#1F1F1F]">
-                <div className="w-8 h-8 rounded-full bg-gradient-gold flex items-center justify-center shadow-glow-gold-sm">
-                  <span className="text-xs font-black text-bg-deep font-display">
-                    {item.createdBy.name?.charAt(0).toUpperCase()}
-                  </span>
-                </div>
-                <div className="flex flex-col">
-                  <span className="text-[10px] text-text-muted uppercase tracking-widest font-bold">Curator</span>
-                  <span className="text-sm font-bold text-text-primary truncate">{item.createdBy.name}</span>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </Link>
+        </Link>
+      </TiltCard>
     </motion.div>
   );
 };

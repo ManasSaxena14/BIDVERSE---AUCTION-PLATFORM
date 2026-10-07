@@ -1,7 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
-import gsap from 'gsap';
+import { motion } from 'framer-motion';
 import { useItems } from '../context/ItemContext';
 import { useBids } from '../context/BidContext';
 import { useAuth } from '../context/AuthContext';
@@ -9,12 +8,13 @@ import { useToast } from '../context/ToastContext';
 import AuctionTimer from '../components/AuctionTimer';
 import BidList from '../components/BidList';
 import BidModal from '../components/BidModal';
+import AnimatedNumber from '../components/fx/AnimatedNumber';
 import {
-  ArrowLeft, Gavel, Tag, User, Calendar, TrendingUp, Eye,
-  Edit, Trash2, ExternalLink, Clock, DollarSign, Sparkles,
-  Crown, Trophy, Zap, Flame, Shield, Star, Info
+  ArrowLeft, Gavel, Tag, User, Calendar, TrendingUp,
+  Edit, Trash2, Clock, Sparkles, Crown, Trophy, Zap, Info
 } from 'lucide-react';
 import { format } from 'date-fns';
+import SafeImage from '../components/SafeImage';
 
 const ItemDetails = () => {
   const { id } = useParams();
@@ -25,29 +25,40 @@ const ItemDetails = () => {
   const { addToast } = useToast();
   const [item, setItem] = useState(null);
   const [bids, setBids] = useState([]);
+  const [winner, setWinner] = useState(null);
   const [loading, setLoading] = useState(true);
   const [bidModalOpen, setBidModalOpen] = useState(false);
 
-  useEffect(() => {
-    loadItem();
-  }, [id]);
+  // `silent` refreshes (after a bid) update in place instead of flashing the
+  // skeleton and unmounting the open bid modal.
+  const loadItem = useCallback(
+    async ({ silent = false } = {}) => {
+      try {
+        if (!silent) setLoading(true);
+        const response = await fetchItemById(id);
+        setItem(response.item);
+        setBids(response.bids || []);
+        setWinner(response.winner || null);
+      } catch {
+        if (!silent) setItem(null);
+        addToast('Failed to load item', 'error');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [id, fetchItemById, addToast],
+  );
 
-  const loadItem = async () => {
-    try {
-      setLoading(true);
-      const response = await fetchItemById(id);
-      setItem(response.item);
-      setBids(response.bids || []);
-    } catch (err) {
-      addToast('Failed to load item', 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
+  useEffect(() => {
+    setItem(null);
+    setBids([]);
+    setWinner(null);
+    loadItem();
+  }, [loadItem]);
 
   const handlePlaceBid = async (bidData) => {
     const response = await createBid(bidData);
-    await loadItem();
+    await loadItem({ silent: true });
     addToast('Bid placed successfully!', 'success');
     return response;
   };
@@ -120,13 +131,13 @@ const ItemDetails = () => {
           <motion.div
             initial={{ opacity: 0, x: -40 }}
             animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.7, ease: "easeOut" }}
+            transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
             className="lg:col-span-3"
           >
             <div className="glass-card overflow-hidden rounded-3xl border-glass-border shadow-glass-lg group relative">
               <div className="relative overflow-hidden">
-                <img
-                  src={item.image || 'https://images.unsplash.com/photo-1560472354-b33ff0c44a43?w=800&h=600&fit=crop'}
+                <SafeImage
+                  src={item.image}
                   alt={item.title}
                   className="w-full h-[450px] lg:h-[600px] object-cover transform group-hover:scale-105 transition-transform duration-700 ease-out"
                 />
@@ -190,7 +201,7 @@ const ItemDetails = () => {
           <motion.div
             initial={{ opacity: 0, x: 40 }}
             animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.7, delay: 0.15, ease: "easeOut" }}
+            transition={{ duration: 0.7, delay: 0.15, ease: [0.16, 1, 0.3, 1] }}
             className="lg:col-span-2 space-y-6"
           >
             {/* Title & Pricing Card */}
@@ -224,7 +235,7 @@ const ItemDetails = () => {
                   >
                     <div className="absolute inset-0 bg-gradient-gold opacity-5" />
                     <p className="text-[10px] text-gold-dim uppercase tracking-[0.2em] mb-2 font-bold relative z-10">Current Bid</p>
-                    <p className="text-3xl font-black gradient-text-gold font-display relative z-10 text-glow-gold">${(item.currentBid || item.startingPrice)?.toLocaleString()}</p>
+                    <p className="text-3xl font-black gradient-text-gold font-display relative z-10 text-glow-gold"><AnimatedNumber value={item.currentBid || item.startingPrice} prefix="$" /></p>
                   </motion.div>
                 </div>
 
@@ -286,13 +297,31 @@ const ItemDetails = () => {
                     </motion.button>
                   )}
 
-                  {user && !isActive && !isOwner && (
-                    <div className="text-center py-4 px-6 rounded-2xl bg-danger/5 border border-danger/20">
-                      <p className="text-sm text-danger font-semibold flex items-center justify-center gap-2">
-                        <Clock className="w-4 h-4" />
-                        This auction has ended
-                      </p>
-                    </div>
+                  {!isActive && (
+                    <motion.div
+                      initial={{ opacity: 0, scale: 0.96 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      className={`text-center py-5 px-6 rounded-2xl border ${winner ? 'bg-gold/[0.06] border-gold/30 shadow-glow-gold-sm' : 'bg-danger/5 border-danger/20'}`}
+                    >
+                      {winner ? (
+                        <>
+                          <p className="text-[10px] uppercase tracking-[0.25em] text-gold font-bold mb-1 flex items-center justify-center gap-2">
+                            <Trophy className="w-3.5 h-3.5" /> Auction won
+                          </p>
+                          <p className="text-lg font-black font-display text-text-primary">
+                            {user && winner._id === user.id ? 'You won this auction!' : winner.name}
+                          </p>
+                          <p className="text-sm text-text-secondary">
+                            Winning bid <span className="text-gold font-bold">${winner.amount?.toLocaleString()}</span>
+                          </p>
+                        </>
+                      ) : (
+                        <p className="text-sm text-danger font-semibold flex items-center justify-center gap-2">
+                          <Clock className="w-4 h-4" />
+                          This auction ended without any bids
+                        </p>
+                      )}
+                    </motion.div>
                   )}
 
                   {!user && (
@@ -348,7 +377,7 @@ const ItemDetails = () => {
         currentBid={item.currentBid}
         onPlaceBid={handlePlaceBid}
         loading={bidLoading}
-        onBidSuccess={loadItem}
+        onBidSuccess={() => loadItem({ silent: true })}
       />
     </div>
   );

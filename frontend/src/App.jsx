@@ -1,5 +1,7 @@
-import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
+import { useEffect } from 'react';
+import { BrowserRouter as Router, Routes, Route, Link, useLocation } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
+import { Home as HomeIcon } from 'lucide-react';
 import { AuthProvider } from './context/AuthContext';
 import { ItemProvider } from './context/ItemContext';
 import { BidProvider } from './context/BidContext';
@@ -11,6 +13,12 @@ import Footer from './components/Footer';
 import Toast from './components/Toast';
 import Chatbot from './components/Chatbot';
 import ProtectedRoute from './components/ProtectedRoute';
+import SmoothScroll from './components/fx/SmoothScroll';
+import ScrollProgress from './components/fx/ScrollProgress';
+import CustomCursor from './components/fx/CustomCursor';
+import Preloader from './components/fx/Preloader';
+import PageTransition from './components/fx/PageTransition';
+import { scrollToTarget, scrollToTop } from './lib/scroll';
 
 import Home from './pages/Home';
 import Signup from './pages/Signup';
@@ -18,8 +26,6 @@ import Login from './pages/Login';
 import ItemDetails from './pages/ItemDetails';
 import CreateItem from './pages/CreateItem';
 import UpdateItem from './pages/UpdateItem';
-import PlaceBid from './pages/PlaceBid';
-import UpdateBid from './pages/UpdateBid';
 import About from './pages/About';
 import Leaderboard from './pages/Leaderboard';
 import Categories from './pages/Categories';
@@ -31,55 +37,76 @@ import ViewMyAuctions from './pages/ViewMyAuctions';
 import AdminDashboard from './pages/AdminDashboard';
 import HowItWorks from './pages/HowItWorks';
 
-import { Home as HomeIcon } from 'lucide-react';
-
 const NotFound = () => (
-  <div className="min-h-screen flex items-center justify-center bg-bg-deep">
-    <div className="text-center">
-      <h1 className="text-7xl font-black gradient-text-gold font-display mb-4">404</h1>
-      <p className="text-text-secondary mb-6">The page you're looking for doesn't exist</p>
+  <div className="min-h-screen flex items-center justify-center px-4 relative overflow-hidden">
+    <div className="absolute inset-0 bg-grid opacity-60" />
+    <div className="text-center relative z-10">
+      <h1 className="text-[9rem] sm:text-[13rem] leading-none font-black gradient-text-shine font-display">404</h1>
+      <p className="text-text-secondary text-lg mb-8 mt-6">This lot has been withdrawn — the page you're looking for doesn't exist.</p>
       <Link to="/" className="btn-gold inline-flex">
-        <HomeIcon className="w-4 h-4" /> Go Home
+        <HomeIcon className="w-4 h-4" /> Back to the auction floor
       </Link>
     </div>
   </div>
 );
 
+const page = (element) => <PageTransition>{element}</PageTransition>;
+
+const AnimatedRoutes = () => {
+  const location = useLocation();
+
+  // In-page anchors (e.g. footer "/#live-auctions"): wait for the route
+  // transition to settle, then glide to the target.
+  useEffect(() => {
+    if (!location.hash) return undefined;
+    const timer = setTimeout(() => scrollToTarget(location.hash), 900);
+    return () => clearTimeout(timer);
+  }, [location.pathname, location.hash]);
+
+  return (
+    <AnimatePresence mode="wait" onExitComplete={scrollToTop}>
+      <Routes location={location} key={location.pathname}>
+        <Route path="/" element={page(<Home />)} />
+        <Route path="/signup" element={page(<Signup />)} />
+        <Route path="/login" element={page(<Login />)} />
+        <Route path="/items/:id" element={page(<ProtectedRoute><ItemDetails /></ProtectedRoute>)} />
+        <Route path="/about" element={page(<About />)} />
+        <Route path="/how-it-works" element={page(<HowItWorks />)} />
+        <Route path="/categories" element={page(<Categories />)} />
+        <Route path="/leaderboard" element={page(<Leaderboard />)} />
+        <Route path="/auction/:id" element={page(<ProtectedRoute><ViewAuctionDetails /></ProtectedRoute>)} />
+        <Route path="/category/:categoryName" element={page(<CategoryItems />)} />
+
+        <Route path="/create-item" element={page(<ProtectedRoute roles={['auctioneer', 'superadmin']}><CreateItem /></ProtectedRoute>)} />
+        <Route path="/update-item/:id" element={page(<ProtectedRoute><UpdateItem /></ProtectedRoute>)} />
+        <Route path="/profile" element={page(<ProtectedRoute roles={['bidder', 'auctioneer', 'superadmin']}><UserProfile /></ProtectedRoute>)} />
+        <Route path="/edit-profile" element={page(<ProtectedRoute roles={['bidder', 'auctioneer', 'superadmin']}><EditProfile /></ProtectedRoute>)} />
+        <Route path="/my-auctions" element={page(<ProtectedRoute roles={['auctioneer', 'superadmin']}><ViewMyAuctions /></ProtectedRoute>)} />
+        <Route path="/admin-dashboard" element={page(<ProtectedRoute roles={['superadmin']}><AdminDashboard /></ProtectedRoute>)} />
+
+        <Route path="*" element={page(<NotFound />)} />
+      </Routes>
+    </AnimatePresence>
+  );
+};
+
 function App() {
   return (
     <ErrorBoundary>
-      <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <Router>
         <AuthProvider>
           <ItemProvider>
             <BidProvider>
               <ReviewProvider>
                 <ToastProvider>
                   <div className="min-h-screen bg-bg-deep relative">
+                    <Preloader />
+                    <SmoothScroll />
+                    <ScrollProgress />
+                    <CustomCursor />
                     <div className="ambient-glow" />
                     <Navbar />
-                    <Routes>
-                      <Route path="/" element={<Home />} />
-                      <Route path="/signup" element={<Signup />} />
-                      <Route path="/login" element={<Login />} />
-                      <Route path="/items/:id" element={<ProtectedRoute><ItemDetails /></ProtectedRoute>} />
-                      <Route path="/about" element={<About />} />
-                      <Route path="/how-it-works" element={<HowItWorks />} />
-                      <Route path="/categories" element={<Categories />} />
-                      <Route path="/leaderboard" element={<Leaderboard />} />
-                      <Route path="/auction/:id" element={<ProtectedRoute><ViewAuctionDetails /></ProtectedRoute>} />
-                      <Route path="/category/:categoryName" element={<CategoryItems />} />
-
-                      <Route path="/create-item" element={<ProtectedRoute roles={['auctioneer', 'superadmin']}><CreateItem /></ProtectedRoute>} />
-                      <Route path="/update-item/:id" element={<ProtectedRoute><UpdateItem /></ProtectedRoute>} />
-                      <Route path="/profile" element={<ProtectedRoute roles={['bidder', 'auctioneer', 'superadmin']}><UserProfile /></ProtectedRoute>} />
-                      <Route path="/edit-profile" element={<ProtectedRoute roles={['bidder', 'auctioneer', 'superadmin']}><EditProfile /></ProtectedRoute>} />
-                      <Route path="/my-auctions" element={<ProtectedRoute roles={['auctioneer', 'superadmin']}><ViewMyAuctions /></ProtectedRoute>} />
-                      <Route path="/place-bid/:id" element={<ProtectedRoute roles={['bidder', 'superadmin']}><PlaceBid /></ProtectedRoute>} />
-                      <Route path="/update-bid/:id" element={<ProtectedRoute><UpdateBid /></ProtectedRoute>} />
-                      <Route path="/admin-dashboard" element={<ProtectedRoute roles={['superadmin']}><AdminDashboard /></ProtectedRoute>} />
-
-                      <Route path="*" element={<NotFound />} />
-                    </Routes>
+                    <AnimatedRoutes />
                     <Footer />
                     <Toast />
                     <Chatbot />

@@ -1,43 +1,31 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { useItems } from '../context/ItemContext';
-import { LayoutGrid, ChevronRight, Package, Cpu, Palette, Gem, Car, Shirt, Trophy, Medal, BookOpen, Music, Home as HomeIcon, Box, Building } from 'lucide-react';
-
-const categoryConfig = {
-  'Electronics': { icon: Cpu, color: 'from-cyan-500/20 to-blue-600/20', border: 'border-cyan-500/30', text: 'text-cyan-400', glow: 'shadow-cyan-500/20' },
-  'Art': { icon: Palette, color: 'from-purple-500/20 to-pink-600/20', border: 'border-purple-500/30', text: 'text-purple-400', glow: 'shadow-purple-500/20' },
-  'Jewelry': { icon: Gem, color: 'from-gold/20 to-amber-600/20', border: 'border-gold/40', text: 'text-gold', glow: 'shadow-gold/20' },
-  'Vehicles': { icon: Car, color: 'from-green-500/20 to-emerald-600/20', border: 'border-green-500/30', text: 'text-green-400', glow: 'shadow-green-500/20' },
-  'Automotive': { icon: Car, color: 'from-green-500/20 to-emerald-600/20', border: 'border-green-500/30', text: 'text-green-400', glow: 'shadow-green-500/20' },
-  'Fashion': { icon: Shirt, color: 'from-rose-500/20 to-pink-600/20', border: 'border-rose-500/30', text: 'text-rose-400', glow: 'shadow-rose-500/20' },
-  'Collectibles': { icon: Trophy, color: 'from-amber-500/20 to-orange-600/20', border: 'border-amber-500/30', text: 'text-amber-400', glow: 'shadow-amber-500/20' },
-  'Sports': { icon: Medal, color: 'from-teal-500/20 to-emerald-600/20', border: 'border-teal-500/30', text: 'text-teal-400', glow: 'shadow-teal-500/20' },
-  'Books': { icon: BookOpen, color: 'from-orange-400/20 to-red-500/20', border: 'border-orange-500/30', text: 'text-orange-400', glow: 'shadow-orange-500/20' },
-  'Music': { icon: Music, color: 'from-violet-500/20 to-purple-600/20', border: 'border-violet-500/30', text: 'text-violet-400', glow: 'shadow-violet-500/20' },
-  'Home': { icon: HomeIcon, color: 'from-teal-400/20 to-cyan-600/20', border: 'border-teal-500/30', text: 'text-teal-400', glow: 'shadow-teal-500/20' },
-  'Real Estate': { icon: Building, color: 'from-blue-400/20 to-indigo-600/20', border: 'border-blue-500/30', text: 'text-blue-400', glow: 'shadow-blue-500/20' },
-};
+import PageHeader from '../components/PageHeader';
+import Reveal from '../components/fx/Reveal';
+import TiltCard from '../components/fx/TiltCard';
+import { itemService } from '../services';
+import { ChevronRight, Package } from 'lucide-react';
+import { categoryMeta } from '../lib/categories';
 
 const Categories = () => {
-  const { items, fetchItems, loading } = useItems();
+  const [categories, setCategories] = useState([]);
+  const [loading, setLoading] = useState(true);
 
+  // Aggregated server-side, so totals cover every auction, not just one page.
   useEffect(() => {
-    fetchItems({ limit: 200 }).catch(() => {});
+    let cancelled = false;
+    itemService
+      .getCategories()
+      .then((res) => !cancelled && setCategories(res.categories || []))
+      .catch(() => {})
+      .finally(() => !cancelled && setLoading(false));
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const categoryMap = {};
-  (items || []).forEach((item) => {
-    const cat = item.category || 'Other';
-    if (!categoryMap[cat]) categoryMap[cat] = { count: 0, active: 0, totalValue: 0 };
-    categoryMap[cat].count++;
-    if (item.status === 'active' && new Date(item.endDate) > new Date()) categoryMap[cat].active++;
-    categoryMap[cat].totalValue += item.currentBid || item.startingPrice || 0;
-  });
-
-  const categories = Object.entries(categoryMap)
-    .map(([name, data]) => ({ name, ...data }))
-    .sort((a, b) => b.count - a.count);
+  const formatValue = (value) =>
+    new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(value || 0);
 
   return (
     <div className="page-container relative overflow-hidden" id="categories-page">
@@ -46,24 +34,14 @@ const Categories = () => {
       <div className="absolute bottom-0 left-0 w-[500px] h-[500px] bg-gold/5 rounded-full blur-[150px] pointer-events-none" />
 
       <div className="section-container relative z-10">
-        {/* Header */}
-        <div className="flex flex-col items-center justify-center text-center mb-16">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="inline-flex items-center gap-3 px-6 py-2.5 rounded-full bg-[#111111] border border-[#1F1F1F] mb-6 shadow-2xl"
-          >
-            <div className="w-2 h-2 rounded-full bg-neon-purple animate-pulse" />
-            <span className="text-xs text-text-secondary uppercase tracking-[0.2em] font-bold">Curated Selections</span>
-          </motion.div>
-          
-          <h1 className="text-5xl md:text-6xl font-black text-text-primary mb-6 font-display tracking-tight drop-shadow-xl">
-            Explore Vaults
-          </h1>
-          <p className="text-lg text-text-secondary max-w-2xl mx-auto leading-relaxed font-light">
-            Discover extraordinary items categorized by class. Each vault contains premium acquisitions waiting for the highest bidder.
-          </p>
-        </div>
+        <PageHeader
+          eyebrow="Curated Selections"
+          tone="purple"
+          title="Explore"
+          accent="Vaults"
+          subtitle="Discover extraordinary items categorized by class. Each vault contains premium acquisitions waiting for the highest bidder."
+          className="mb-16"
+        />
 
         {/* Category Grid */}
         {loading ? (
@@ -81,19 +59,15 @@ const Categories = () => {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-12">
             {categories.map((cat, i) => {
-              const cfg = categoryConfig[cat.name] || { icon: Box, color: 'from-[#1A1A1A] to-[#111111]', border: 'border-[#1F1F1F]', text: 'text-text-muted' };
+              const meta = categoryMeta(cat.name);
+              const cfg = { icon: meta.icon, color: meta.tint, border: meta.border, text: meta.text, glow: '' };
               const Icon = cfg.icon;
               return (
-                <motion.div
-                  key={cat.name}
-                  initial={{ opacity: 0, y: 30 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, margin: '-50px' }}
-                  transition={{ duration: 0.5, delay: i * 0.05, ease: 'easeOut' }}
-                >
+                <Reveal key={cat.name} y={40} delay={(i % 3) * 0.08} duration={0.9}>
+                  <TiltCard className="rounded-2xl h-full" max={5}>
                   <Link
                     to={`/category/${encodeURIComponent(cat.name)}`}
-                    className={`glass-card p-1 items-stretch block group relative overflow-hidden transition-all duration-700 hover:-translate-y-3 hover:shadow-[0_40px_100px_-20px_rgba(0,0,0,0.8)] h-full`}
+                    className={`glass-card p-1 items-stretch block group relative overflow-hidden transition-all duration-700 hover:shadow-[0_40px_100px_-20px_rgba(0,0,0,0.8)] h-full`}
                   >
                     {/* Animated Liquid Background Layer */}
                     <div className={`absolute inset-0 bg-gradient-to-br ${cfg.color} opacity-0 group-hover:opacity-100 transition-opacity duration-1000 z-0`} />
@@ -139,7 +113,7 @@ const Categories = () => {
                         <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 group-hover:border-gold/20 transition-colors">
                           <p className="text-[10px] text-text-muted uppercase tracking-[0.3em] font-black mb-1">Cap.</p>
                           <p className="text-2xl font-black text-gold tabular-nums tracking-tighter font-display shadow-glow-gold-sm">
-                            {cat.totalValue > 1000000 ? `${(cat.totalValue / 1000000).toFixed(1)}M` : `${(cat.totalValue / 1000).toFixed(0)}K`}
+                            ${formatValue(cat.totalValue)}
                           </p>
                         </div>
                       </div>
@@ -152,7 +126,8 @@ const Categories = () => {
                       </div>
                     </div>
                   </Link>
-                </motion.div>
+                  </TiltCard>
+                </Reveal>
               );
             })}
           </div>

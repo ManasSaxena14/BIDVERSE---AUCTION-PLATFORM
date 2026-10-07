@@ -1,6 +1,8 @@
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import PageHeader from '../components/PageHeader';
+import Magnetic from '../components/fx/Magnetic';
 import { UserPlus, Search, Gavel, Trophy, ArrowRight, Sparkles } from 'lucide-react';
 
 const steps = [
@@ -16,23 +18,22 @@ const HowItWorks = () => {
   return (
     <div className="page-container" id="how-it-works-page">
       <div className="section-container">
-        <div className="text-center mb-16">
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-gold-100 border border-gold/15 mb-4">
-            <Sparkles className="w-4 h-4 text-gold" />
-            <span className="text-sm text-gold font-medium">Getting Started</span>
-          </motion.div>
-          <h1 className="text-4xl font-bold text-text-primary mb-3">How BidVerse Works</h1>
-          <p className="text-text-secondary max-w-lg mx-auto">Four simple steps to start your auction journey</p>
-        </div>
+        <PageHeader
+          icon={Sparkles}
+          eyebrow="Getting Started"
+          title="How BidVerse"
+          accent="Works"
+          subtitle="Four simple steps to start your auction journey"
+          className="mb-20"
+        />
 
         <div className="max-w-3xl mx-auto space-y-8">
           {steps.map((step, i) => {
             const Icon = step.icon;
             return (
               <motion.div key={i} initial={{ opacity: 0, x: i % 2 === 0 ? -30 : 30 }} whileInView={{ opacity: 1, x: 0 }}
-                viewport={{ once: true }} transition={{ duration: 0.5, delay: i * 0.1 }}
-                className="glass-card p-8 flex items-start gap-6 relative overflow-hidden">
+                viewport={{ once: true, margin: '-60px' }} transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
+                className="glass-card p-8 flex items-start gap-6 relative overflow-hidden group hover:border-gold/25 transition-colors duration-500">
                 <div className="absolute top-0 left-0 w-1 h-full bg-gradient-to-b from-gold/40 to-transparent" />
                 <div className="flex flex-col items-center gap-2 shrink-0">
                   <span className="w-10 h-10 rounded-full bg-gradient-gold flex items-center justify-center text-bg-deep font-bold text-lg">{i + 1}</span>
@@ -52,15 +53,11 @@ const HowItWorks = () => {
 
         <motion.div initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }}
           className="text-center mt-16">
-          {user ? (
-            <Link to="/" className="btn-gold px-8 py-4 text-base inline-flex hover:-translate-y-1 transition-transform group">
-              Explore Live Auctions <ArrowRight className="w-4 h-4 ml-2 group-hover:translate-x-1 transition-transform" />
+          <Magnetic>
+            <Link to={user ? '/' : '/signup'} className="btn-gold px-10 py-4 text-base inline-flex group">
+              {user ? 'Explore Live Auctions' : 'Start Now'} <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-1" />
             </Link>
-          ) : (
-            <Link to="/signup" className="btn-gold px-8 py-4 text-base inline-flex hover:-translate-y-1 transition-transform group">
-              Start Now <ArrowRight className="w-4 h-4 ml-2 group-hover:translate-x-1 transition-transform" />
-            </Link>
-          )}
+          </Magnetic>
         </motion.div>
       </div>
     </div>

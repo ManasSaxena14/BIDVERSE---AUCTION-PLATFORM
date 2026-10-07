@@ -1,4 +1,4 @@
-import { createContext, useState, useContext } from 'react';
+import { createContext, useState, useContext, useCallback, useMemo, useRef } from 'react';
 import { itemService } from '../services';
 
 const ItemContext = createContext();
@@ -11,95 +11,96 @@ export const useItems = () => {
   return context;
 };
 
+const messageOf = (err, fallback) => err.response?.data?.message || fallback;
+
+/**
+ * Shared auction list. Functions are memoized so pages can list them as effect
+ * dependencies, mutations use functional updates (no stale closures), and only
+ * the most recent list request may write state — a slow response from a page
+ * you already left can never overwrite the page you are on.
+ */
 export const ItemProvider = ({ children }) => {
   const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [fetching, setFetching] = useState(false);
+  const [mutating, setMutating] = useState(false);
   const [error, setError] = useState(null);
+  const latestRequest = useRef(0);
 
-  const fetchItems = async (params = {}) => {
+  const fetchItems = useCallback(async (params = {}) => {
+    const requestId = ++latestRequest.current;
+    setFetching(true);
+    setError(null);
     try {
-      setLoading(true);
-      setError(null);
       const response = await itemService.getItems(params);
-      setItems(response.items);
+      if (requestId === latestRequest.current) setItems(response.items || []);
       return response;
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to fetch items');
+      if (requestId === latestRequest.current) setError(messageOf(err, 'Failed to fetch items'));
       throw err;
     } finally {
-      setLoading(false);
+      if (requestId === latestRequest.current) setFetching(false);
     }
-  };
+  }, []);
 
-  const fetchItemById = async (id) => {
+  // Detail pages manage their own loading state, so this leaves the shared flags alone.
+  const fetchItemById = useCallback((id) => itemService.getItemById(id), []);
+
+  const mutate = useCallback(async (action, fallback) => {
+    setMutating(true);
+    setError(null);
     try {
-      setLoading(true);
-      setError(null);
-      const response = await itemService.getItemById(id);
-      return response;
+      return await action();
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to fetch item');
+      setError(messageOf(err, fallback));
       throw err;
     } finally {
-      setLoading(false);
+      setMutating(false);
     }
-  };
+  }, []);
 
-  const createItem = async (itemData) => {
-    try {
-      setLoading(true);
-      setError(null);
-      const response = await itemService.createItem(itemData);
-      setItems([response.item, ...items]);
-      return response;
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to create item');
-      throw err;
-    } finally {
-      setLoading(false);
-    }
-  };
+  const createItem = useCallback(
+    (itemData) =>
+      mutate(async () => {
+        const response = await itemService.createItem(itemData);
+        setItems((prev) => [response.item, ...prev]);
+        return response;
+      }, 'Failed to create item'),
+    [mutate],
+  );
 
-  const updateItem = async (id, itemData) => {
-    try {
-      setLoading(true);
-      setError(null);
-      const response = await itemService.updateItem(id, itemData);
-      setItems(items.map(item => item._id === id ? response.item : item));
-      return response;
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to update item');
-      throw err;
-    } finally {
-      setLoading(false);
-    }
-  };
+  const updateItem = useCallback(
+    (id, itemData) =>
+      mutate(async () => {
+        const response = await itemService.updateItem(id, itemData);
+        setItems((prev) => prev.map((item) => (item._id === id ? { ...item, ...response.item } : item)));
+        return response;
+      }, 'Failed to update item'),
+    [mutate],
+  );
 
-  const deleteItem = async (id) => {
-    try {
-      setLoading(true);
-      setError(null);
-      const response = await itemService.deleteItem(id);
-      setItems(items.filter(item => item._id !== id));
-      return response;
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to delete item');
-      throw err;
-    } finally {
-      setLoading(false);
-    }
-  };
+  const deleteItem = useCallback(
+    (id) =>
+      mutate(async () => {
+        const response = await itemService.deleteItem(id);
+        setItems((prev) => prev.filter((item) => item._id !== id));
+        return response;
+      }, 'Failed to delete item'),
+    [mutate],
+  );
 
-  const value = {
-    items,
-    loading,
-    error,
-    fetchItems,
-    fetchItemById,
-    createItem,
-    updateItem,
-    deleteItem
-  };
+  const value = useMemo(
+    () => ({
+      items,
+      loading: fetching || mutating,
+      error,
+      fetchItems,
+      fetchItemById,
+      createItem,
+      updateItem,
+      deleteItem,
+    }),
+    [items, fetching, mutating, error, fetchItems, fetchItemById, createItem, updateItem, deleteItem],
+  );
 
   return <ItemContext.Provider value={value}>{children}</ItemContext.Provider>;
 };

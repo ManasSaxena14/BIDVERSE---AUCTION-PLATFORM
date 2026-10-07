@@ -1,6 +1,6 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { useToast } from '../context/ToastContext';
-import { X, CheckCircle2, AlertCircle, Info, AlertTriangle, Trophy, Zap } from 'lucide-react';
+import { X, CheckCircle2, AlertCircle, Info, AlertTriangle } from 'lucide-react';
 
 const iconMap = {
   success: CheckCircle2,

@@ -43,23 +43,15 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   const signup = useCallback(async (userData) => {
-    try {
-      const response = await authService.signup(userData);
-      setUser(response.user);
-      return response;
-    } catch (error) {
-      throw error;
-    }
+    const response = await authService.signup(userData);
+    setUser(response.user);
+    return response;
   }, []);
 
   const login = useCallback(async (credentials) => {
-    try {
-      const response = await authService.login(credentials);
-      setUser(response.user);
-      return response;
-    } catch (error) {
-      throw error;
-    }
+    const response = await authService.login(credentials);
+    setUser(response.user);
+    return response;
   }, []);
 
   const logout = useCallback(() => {
@@ -76,13 +68,9 @@ export const AuthProvider = ({ children }) => {
   }, [user]);
   
   const updateProfile = useCallback(async (userData) => {
-    try {
-      const response = await authService.updateMe(userData);
-      setUser(response.user);
-      return response;
-    } catch (error) {
-      throw error;
-    }
+    const response = await authService.updateMe(userData);
+    setUser(response.user);
+    return response;
   }, []);
 
   const refreshUser = useCallback(async () => {

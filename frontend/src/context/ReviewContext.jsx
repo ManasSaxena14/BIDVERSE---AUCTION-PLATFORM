@@ -1,4 +1,4 @@
-import { createContext, useState, useContext } from 'react';
+import { createContext, useContext, useCallback, useMemo } from 'react';
 import { reviewService } from '../services';
 
 const ReviewContext = createContext();
@@ -11,66 +11,16 @@ export const useReviews = () => {
   return context;
 };
 
+/** Thin, stable wrappers around the review API; pages own their review lists. */
 export const ReviewProvider = ({ children }) => {
-  const [reviews, setReviews] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const createReview = useCallback((reviewData) => reviewService.createReview(reviewData), []);
+  const getReviewsByAuction = useCallback((auctionId) => reviewService.getReviewsByAuction(auctionId), []);
+  const deleteReview = useCallback((id) => reviewService.deleteReview(id), []);
 
-  const createReview = async (reviewData) => {
-    try {
-      setLoading(true);
-      setError(null);
-      const response = await reviewService.createReview(reviewData);
-      return response;
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to create review');
-      throw err;
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const getReviewsByAuction = async (auctionId) => {
-    try {
-      setLoading(true);
-      setError(null);
-      const response = await reviewService.getReviewsByAuction(auctionId);
-      return response;
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to fetch reviews');
-      throw err;
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const deleteReview = async (id) => {
-    try {
-      setLoading(true);
-      setError(null);
-      const response = await reviewService.deleteReview(id);
-      setReviews(reviews.filter(review => review._id !== id));
-      return response;
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to delete review');
-      throw err;
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const value = {
-    reviews,
-    loading,
-    error,
-    createReview,
-    getReviewsByAuction,
-    deleteReview
-  };
-
-  return (
-    <ReviewContext.Provider value={value}>
-      {children}
-    </ReviewContext.Provider>
+  const value = useMemo(
+    () => ({ createReview, getReviewsByAuction, deleteReview }),
+    [createReview, getReviewsByAuction, deleteReview],
   );
+
+  return <ReviewContext.Provider value={value}>{children}</ReviewContext.Provider>;
 };

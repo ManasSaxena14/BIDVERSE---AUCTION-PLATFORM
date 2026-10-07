@@ -4,80 +4,89 @@ const AuctionItem = require('../models/AuctionItem');
 const ErrorResponse = require('../utils/errorResponse');
 
 /**
+ * Shared bid placement used by create and update (a user holds exactly one bid
+ * per item, so "update" is simply "raise my bid").
+ *
+ * Race safety: the item's currentBid is raised with a single conditional
+ * atomic update. If two bidders submit simultaneously, only one satisfies
+ * `currentBid < amount`; the other gets a clear 409 instead of silently
+ * overwriting the leader.
+ */
+const placeBid = async ({ userId, itemId, amount }) => {
+  const now = new Date();
+
+  const raised = await AuctionItem.findOneAndUpdate(
+    {
+      _id: itemId,
+      status: 'active',
+      endDate: { $gt: now },
+      currentBid: { $lt: amount },
+      startingPrice: { $lte: amount }
+    },
+    { $set: { currentBid: amount } },
+    { new: true }
+  );
+
+  if (!raised) {
+    const latest = await AuctionItem.findById(itemId);
+    if (!latest) throw new ErrorResponse('Registry Failure: Targeted asset identifier not found.', 404);
+    if (latest.status === 'closed' || latest.endDate <= now) {
+      throw new ErrorResponse('Protocol Violation: Targeted liquidation window has closed.', 400);
+    }
+    throw new ErrorResponse(
+      `Your bid must be higher than the current highest bid of $${latest.currentBid.toLocaleString()} (it may have just changed).`,
+      409
+    );
+  }
+
+  try {
+    // findOneAndUpdate (not save) so the pre-save guard doesn't compare the
+    // bid against the price we just raised.
+    return await Bid.findOneAndUpdate(
+      { user: userId, item: itemId },
+      { $set: { amount, updatedAt: now }, $setOnInsert: { createdAt: now } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+  } catch (error) {
+    await AuctionItem.updateCurrentBid(itemId); // roll the price back to the true highest bid
+    throw error;
+  }
+};
+
+const populateBid = (id) =>
+  Bid.findById(id).populate('user', 'name email').populate('item', 'title currentBid');
+
+/**
  * @desc    Propose new capital allocation (Create Bid)
  * @route   POST /api/bids
  * @access  Private (Bidder, Superadmin)
  */
 const createBid = asyncHandler(async (req, res, next) => {
   const { item, amount } = req.body;
+  const numAmount = Number(amount);
 
-  // Find the auction item
+  if (!Number.isFinite(numAmount) || numAmount <= 0) {
+    return next(new ErrorResponse('Protocol Violation: Invalid allocation amount.', 400));
+  }
+
   const auctionItem = await AuctionItem.findById(item);
-  
   if (!auctionItem) {
     return next(new ErrorResponse('Registry Failure: Targeted asset identifier not found.', 404));
   }
 
-  // Validate bid amount
-  if (!amount || amount <= 0) {
-    return next(new ErrorResponse('Protocol Violation: Invalid allocation amount.', 400));
+  if (auctionItem.createdBy.toString() === req.user._id.toString()) {
+    return next(new ErrorResponse('Conflict of Interest: Sellers cannot bid on their own auctions.', 403));
   }
 
-  // Check if auction is still active
-  if (auctionItem.status === 'closed' || new Date() > auctionItem.endDate) {
-    return next(new ErrorResponse('Protocol Violation: Targeted liquidation window has closed.', 400));
-  }
+  const bid = await placeBid({ userId: req.user._id, itemId: item, amount: numAmount });
+  const populatedBid = await populateBid(bid._id);
 
-  // Check if bid exceeds current bid
-  if (amount <= auctionItem.currentBid) {
-    return next(new ErrorResponse(`Valuation Failure: Bid must exceed current threshold of $${auctionItem.currentBid}.`, 400));
-  }
-
-  // Check if bid meets starting price requirement
-  if (amount < auctionItem.startingPrice) {
-    return next(new ErrorResponse(`Valuation Failure: Bid must meet minimum starting price of $${auctionItem.startingPrice}.`, 400));
-  }
-
-  try {
-    // Check if user already has a bid on this item
-    const existingBid = await Bid.findOne({
-      user: req.user._id,
-      item: item
-    });
-
-    let bid;
-    if (existingBid) {
-      // Update existing bid
-      existingBid.amount = amount;
-      await existingBid.save();
-      bid = existingBid;
-    } else {
-      // Create new bid
-      bid = await Bid.create({
-        user: req.user._id,
-        item,
-        amount
-      });
-    }
-
-    // Update the auction item's current bid
-    auctionItem.currentBid = amount;
-    await auctionItem.save();
-
-    // Populate bid with user and item details
-    const populatedBid = await Bid.findById(bid._id)
-      .populate('user', 'name email')
-      .populate('item', 'title currentBid');
-
-    res.status(201).json({
-      success: true,
-      message: 'Capital allocation proposal successfully registered with the global terminal.',
-      bid: populatedBid,
-      currentBid: auctionItem.currentBid
-    });
-  } catch (error) {
-    return next(new ErrorResponse(error.message || 'Transaction Failure: Could not finalize capital allocation proposal.', 500));
-  }
+  res.status(201).json({
+    success: true,
+    message: 'Capital allocation proposal successfully registered with the global terminal.',
+    bid: populatedBid,
+    currentBid: numAmount
+  });
 });
 
 /**
@@ -95,14 +104,15 @@ const getBids = asyncHandler(async (req, res, next) => {
   let sortOption = { createdAt: -1 };
   if (sort === 'amount_desc') sortOption = { amount: -1 };
   else if (sort === 'amount_asc') sortOption = { amount: 1 };
+  else if (sort === 'recent') sortOption = { updatedAt: -1 };
 
-  const pageNum = parseInt(page);
-  const limitNum = parseInt(limit);
+  const pageNum = Math.max(parseInt(page) || 1, 1);
+  const limitNum = Math.min(Math.max(parseInt(limit) || 10, 1), 1000);
   const skip = (pageNum - 1) * limitNum;
 
   const bids = await Bid.find(query)
     .populate('user', 'name email')
-    .populate('item', 'title currentBid')
+    .populate('item', 'title currentBid status endDate')
     .sort(sortOption)
     .skip(skip)
     .limit(limitNum);
@@ -145,49 +155,25 @@ const getBidById = asyncHandler(async (req, res, next) => {
  * @access  Private (Owner, Superadmin)
  */
 const updateBid = asyncHandler(async (req, res, next) => {
-  const { amount } = req.body;
+  const numAmount = Number(req.body.amount);
 
-  if (!amount || amount <= 0) {
+  if (!Number.isFinite(numAmount) || numAmount <= 0) {
     return next(new ErrorResponse('Protocol Violation: Invalid allocation parameters.', 400));
   }
 
-  const bid = req.resource;
-  const auctionItem = await AuctionItem.findById(bid.item);
-  
-  if (!auctionItem) {
-    return next(new ErrorResponse('Registry Failure: Associated asset not found.', 404));
-  }
-  
-  // Check if auction is still active
-  if (auctionItem.status === 'closed' || new Date() > auctionItem.endDate) {
-    return next(new ErrorResponse('Protocol Violation: Targeted liquidation window is no longer active.', 400));
+  const existing = req.resource;
+  if (numAmount <= existing.amount) {
+    return next(new ErrorResponse('Valuation Failure: An updated bid must be higher than your current bid.', 400));
   }
 
-  // Check if new amount exceeds current bid
-  if (amount <= auctionItem.currentBid && bid.amount !== auctionItem.currentBid) {
-    return next(new ErrorResponse(`Valuation Failure: Updated allocation must exceed current threshold of $${auctionItem.currentBid}.`, 400));
-  }
+  const bid = await placeBid({ userId: existing.user, itemId: existing.item, amount: numAmount });
+  const updatedBid = await populateBid(bid._id);
 
-  try {
-    // Update the bid
-    bid.amount = amount;
-    await bid.save();
-
-    // Update auction item's current bid to highest bid
-    await AuctionItem.updateCurrentBid(bid.item);
-
-    const updatedBid = await Bid.findById(bid._id)
-      .populate('user', 'name email')
-      .populate('item', 'title currentBid');
-
-    res.status(200).json({
-      success: true,
-      message: 'Capital proposal parameters successfully modified and re-syndicated.',
-      bid: updatedBid
-    });
-  } catch (error) {
-    return next(new ErrorResponse(error.message || 'Transaction Failure: Could not update capital proposal.', 500));
-  }
+  res.status(200).json({
+    success: true,
+    message: 'Capital proposal parameters successfully modified and re-syndicated.',
+    bid: updatedBid
+  });
 });
 
 /**
@@ -197,24 +183,81 @@ const updateBid = asyncHandler(async (req, res, next) => {
  */
 const deleteBid = asyncHandler(async (req, res, next) => {
   const bid = req.resource;
+  const auctionItem = await AuctionItem.findById(bid.item);
 
-  try {
-    // Delete the bid
-    await Bid.findByIdAndDelete(bid._id);
-    
-    // Recalculate auction item's current bid based on remaining bids
-    await AuctionItem.updateCurrentBid(bid.item);
-
-    res.status(200).json({
-      success: true,
-      message: 'Capital proposal successfully rescinded and purged from the registry.'
-    });
-  } catch (error) {
-    return next(new ErrorResponse(error.message || 'Transaction Failure: Could not rescind capital proposal.', 500));
+  // Once an auction has closed its result (and settlement) is final.
+  const closed = auctionItem && (auctionItem.status === 'closed' || auctionItem.endDate <= new Date());
+  if (closed && req.user.role !== 'superadmin') {
+    return next(new ErrorResponse('Protocol Violation: Bids cannot be rescinded after the auction has closed.', 400));
   }
+
+  await Bid.findByIdAndDelete(bid._id);
+  await AuctionItem.updateCurrentBid(bid.item);
+
+  res.status(200).json({
+    success: true,
+    message: 'Capital proposal successfully rescinded and purged from the registry.'
+  });
+});
+
+/**
+ * @desc    Public ranking of bidders by committed volume (with auction wins)
+ * @route   GET /api/bids/leaderboard
+ * @access  Public — exposes display names only, never emails
+ */
+const getLeaderboard = asyncHandler(async (req, res) => {
+  const limit = Math.min(Math.max(parseInt(req.query.limit) || 50, 1), 100);
+
+  const [volume, wins] = await Promise.all([
+    Bid.aggregate([
+      {
+        $group: {
+          _id: '$user',
+          totalBids: { $sum: 1 },
+          totalAmount: { $sum: '$amount' },
+          highestBid: { $max: '$amount' }
+        }
+      },
+      { $sort: { totalAmount: -1 } },
+      { $limit: limit },
+      { $lookup: { from: 'users', localField: '_id', foreignField: '_id', as: 'user' } },
+      { $unwind: '$user' },
+      { $match: { 'user.status': { $ne: 'inactive' } } },
+      {
+        $project: {
+          _id: 0,
+          id: '$_id',
+          name: '$user.name',
+          totalBids: 1,
+          totalAmount: 1,
+          highestBid: 1
+        }
+      }
+    ]),
+    // A "win" = top bid on an auction that has closed.
+    Bid.aggregate([
+      { $sort: { amount: -1 } },
+      { $group: { _id: '$item', user: { $first: '$user' } } },
+      { $lookup: { from: 'auctionitems', localField: '_id', foreignField: '_id', as: 'item' } },
+      { $unwind: '$item' },
+      { $match: { 'item.status': 'closed' } },
+      { $group: { _id: '$user', wins: { $sum: 1 } } }
+    ])
+  ]);
+
+  const winsByUser = new Map(wins.map((w) => [String(w._id), w.wins]));
+  const leaderboard = volume.map((row, index) => ({
+    ...row,
+    itemCount: row.totalBids, // one bid per user per item
+    totalWins: winsByUser.get(String(row.id)) || 0,
+    rank: index + 1
+  }));
+
+  res.status(200).json({ success: true, count: leaderboard.length, leaderboard });
 });
 
 module.exports = {
+  getLeaderboard,
   createBid,
   getBids,
   getBidById,

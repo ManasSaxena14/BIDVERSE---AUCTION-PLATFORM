@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 
 const ToastContext = createContext();
 
@@ -10,44 +10,27 @@ export const useToast = () => {
   return context;
 };
 
+const MAX_TOASTS = 4;
+
 export const ToastProvider = ({ children }) => {
   const [toasts, setToasts] = useState([]);
 
-  const addToast = (message, type = 'info', duration = 5000) => {
-    const id = Date.now() + Math.random();
-    const newToast = { id, message, type, duration };
-    
-    setToasts(prev => [...prev, newToast]);
-    
-    // Auto-remove after duration
-    setTimeout(() => {
-      removeToast(id);
-    }, duration);
-  };
+  const removeToast = useCallback((id) => {
+    setToasts((prev) => prev.filter((toast) => toast.id !== id));
+  }, []);
 
-  const removeToast = (id) => {
-    setToasts(prev => prev.filter(toast => toast.id !== id));
-  };
-
-  // Convenience methods for different toast types
-  const success = (message, duration = 5000) => addToast(message, 'success', duration);
-  const error = (message, duration = 6000) => addToast(message, 'error', duration);
-  const info = (message, duration = 4000) => addToast(message, 'info', duration);
-  const warning = (message, duration = 5000) => addToast(message, 'warning', duration);
-
-  const value = {
-    toasts,
-    addToast,
-    removeToast,
-    success,
-    error,
-    info,
-    warning
-  };
-
-  return (
-    <ToastContext.Provider value={value}>
-      {children}
-    </ToastContext.Provider>
+  // Stable identity, so pages can safely list addToast as an effect dependency.
+  const addToast = useCallback(
+    (message, type = 'info', duration = 5000) => {
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      // Drop exact duplicates still on screen and cap the stack.
+      setToasts((prev) => [...prev.filter((t) => t.message !== message), { id, message, type, duration }].slice(-MAX_TOASTS));
+      setTimeout(() => removeToast(id), duration);
+    },
+    [removeToast],
   );
+
+  const value = useMemo(() => ({ toasts, addToast, removeToast }), [toasts, addToast, removeToast]);
+
+  return <ToastContext.Provider value={value}>{children}</ToastContext.Provider>;
 };

@@ -24,9 +24,12 @@ const authValidation = {
       .trim()
       .notEmpty().withMessage('Identity name is required')
       .isLength({ min: 2, max: 50 }).withMessage('Identity name must be between 2 and 50 characters'),
+    // trim + lowercase only. normalizeEmail() also strips Gmail dots/+tags, and
+    // since login doesn't do that, "john.doe@gmail.com" could register but never sign in.
     body('email')
+      .trim()
       .isEmail().withMessage('Valid institutional email is required')
-      .normalizeEmail(),
+      .customSanitizer((value) => value.toLowerCase()),
     body('password')
       .isLength({ min: 6 }).withMessage('Security credentials must be at least 6 characters in length'),
     body('role')
@@ -35,7 +38,10 @@ const authValidation = {
     validate
   ],
   login: [
-    body('email').isEmail().withMessage('Valid institutional email is required'),
+    body('email')
+      .trim()
+      .isEmail().withMessage('Valid institutional email is required')
+      .customSanitizer((value) => value.toLowerCase()),
     body('password').notEmpty().withMessage('Security credentials are required'),
     validate
   ]
@@ -56,6 +62,9 @@ const itemValidation = {
       .isFloat({ min: 0 }).withMessage('Baseline valuation must be a non-negative numeric value'),
     body('category')
       .notEmpty().withMessage('Asset categorization is required'),
+    body('image')
+      .optional({ checkFalsy: true })
+      .isURL({ protocols: ['http', 'https'], require_protocol: true }).withMessage('Image must be a valid http(s) URL'),
     body('endDate')
       .isISO8601().withMessage('Valid protocol termination date is required')
       .custom((value) => {
@@ -71,6 +80,10 @@ const itemValidation = {
     body('description').optional().notEmpty(),
     body('startingPrice').optional().isFloat({ min: 0 }),
     body('category').optional().notEmpty(),
+    body('image')
+      .optional({ checkFalsy: true })
+      .isURL({ protocols: ['http', 'https'], require_protocol: true }).withMessage('Image must be a valid http(s) URL'),
+    body('endDate').optional().isISO8601().withMessage('Valid protocol termination date is required'),
     body('status').optional().isIn(['active', 'closed']),
     validate
   ]
@@ -81,6 +94,7 @@ const itemValidation = {
  */
 const bidValidation = {
   place: [
+    body('item').isMongoId().withMessage('A valid auction identifier is required'),
     body('amount')
       .isFloat({ min: 0.01 }).withMessage('Capital allocation must be a positive numeric value'),
     validate

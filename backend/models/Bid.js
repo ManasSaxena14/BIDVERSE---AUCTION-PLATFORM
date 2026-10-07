@@ -19,6 +19,11 @@ const bidSchema = new mongoose.Schema({
   createdAt: {
     type: Date,
     default: Date.now
+  },
+  // Bumped whenever the bidder raises their bid; drives "latest activity" views.
+  updatedAt: {
+    type: Date,
+    default: Date.now
   }
 });
 
@@ -28,32 +33,6 @@ const bidSchema = new mongoose.Schema({
 bidSchema.index({ item: 1, amount: -1 }); // Optimized for "Highest Bid" lookups
 bidSchema.index({ user: 1, createdAt: -1 }); // Optimized for user proposal history
 bidSchema.index({ user: 1, item: 1 }, { unique: true }); // One bid per user per item
-
-/**
- * Integrity Guard: Ensure all proposals meet the strictly increasing valuation protocol
- */
-bidSchema.pre('save', async function(next) {
-  const AuctionItem = mongoose.model('AuctionItem');
-  const item = await AuctionItem.findById(this.item);
-  
-  if (!item) {
-    return next(new Error('Registry Failure: Targeted asset not found.'));
-  }
-  
-  if (this.amount <= item.currentBid) {
-    return next(new Error(`Valuation Failure: Allocation must exceed current threshold of $${item.currentBid}`));
-  }
-  
-  next();
-});
-
-/**
- * Synchronization: Update the asset's current valuation post-allocation
- */
-bidSchema.post('save', async function() {
-  const AuctionItem = mongoose.model('AuctionItem');
-  await AuctionItem.updateCurrentBid(this.item);
-});
 
 module.exports = mongoose.model('Bid', bidSchema);
 

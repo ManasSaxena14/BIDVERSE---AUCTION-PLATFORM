@@ -1,17 +1,18 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { adminService } from '../services';
+import { adminService, commissionService } from '../services';
 import StatsCard from '../components/StatsCard';
+import PageHeader from '../components/PageHeader';
 import {
   Users, Package, Gavel, DollarSign, TrendingUp, Activity,
-  Shield, Crown, BarChart3, UserCheck, UserX, Trash2,
-  ChevronDown, RefreshCw, Loader2, AlertCircle
+  Shield, Crown, BarChart3, UserCheck, UserX, Trash2, Receipt, CheckCircle2,
+  RefreshCw, Loader2
 } from 'lucide-react';
 import { format } from 'date-fns';
 import {
-  AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid,
+  AreaChart, Area, XAxis, YAxis, CartesianGrid,
   Tooltip, ResponsiveContainer, PieChart, Pie, Cell
 } from 'recharts';
 
@@ -21,36 +22,40 @@ const AdminDashboard = () => {
   const [stats, setStats] = useState(null);
   const [activities, setActivities] = useState(null);
   const [users, setUsers] = useState([]);
+  const [settlements, setSettlements] = useState({ commissions: [], summary: null });
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('overview');
 
-  useEffect(() => {
-    loadData();
-  }, []);
-
-  const loadData = async () => {
+  // Actions refresh silently; only the first load shows the full-page spinner.
+  const loadData = useCallback(async ({ silent = false } = {}) => {
     try {
-      setLoading(true);
-      const [statsRes, actRes, usersRes] = await Promise.all([
+      if (!silent) setLoading(true);
+      const [statsRes, actRes, usersRes, commRes] = await Promise.all([
         adminService.getStats(),
         adminService.getActivities(20),
         adminService.getAllUsers({ limit: 50 }),
+        commissionService.getCommissions().catch(() => ({ commissions: [], summary: null })),
       ]);
       setStats(statsRes.stats);
       setActivities(actRes.activities);
       setUsers(usersRes.users || []);
+      setSettlements({ commissions: commRes.commissions || [], summary: commRes.summary || null });
     } catch (err) {
       addToast('Failed to load admin data', 'error');
     } finally {
       setLoading(false);
     }
-  };
+  }, [addToast]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   const handleToggleStatus = async (userId) => {
     try {
       await adminService.toggleUserStatus(userId);
       addToast('User status updated', 'success');
-      loadData();
+      loadData({ silent: true });
     } catch (err) {
       addToast(err.response?.data?.message || 'Failed to update status', 'error');
     }
@@ -61,9 +66,41 @@ const AdminDashboard = () => {
     try {
       await adminService.deleteUser(userId);
       addToast('User deleted', 'success');
-      loadData();
+      loadData({ silent: true });
     } catch (err) {
-      addToast('Failed to delete user', 'error');
+      addToast(err.response?.data?.message || 'Failed to delete user', 'error');
+    }
+  };
+
+  const handleSettlement = async (id, status) => {
+    try {
+      await commissionService.updateStatus(id, status);
+      addToast(status === 'paid' ? 'Settlement marked as paid' : 'Settlement cancelled', 'success');
+      loadData({ silent: true });
+    } catch (err) {
+      addToast(err.response?.data?.message || 'Failed to update settlement', 'error');
+    }
+  };
+
+  const handleForceDeleteBid = async (bidId) => {
+    if (!window.confirm('Remove this bid? The auction price will be recalculated.')) return;
+    try {
+      await adminService.forceDeleteBid(bidId);
+      addToast('Bid removed', 'success');
+      loadData({ silent: true });
+    } catch (err) {
+      addToast(err.response?.data?.message || 'Failed to remove bid', 'error');
+    }
+  };
+
+  const handleForceDeleteItem = async (itemId) => {
+    if (!window.confirm('Remove this auction and all of its bids?')) return;
+    try {
+      await adminService.forceDeleteItem(itemId);
+      addToast('Auction removed', 'success');
+      loadData({ silent: true });
+    } catch (err) {
+      addToast(err.response?.data?.message || 'Failed to remove auction', 'error');
     }
   };
 
@@ -71,9 +108,9 @@ const AdminDashboard = () => {
     try {
       await adminService.updateUserRole(userId, role);
       addToast('Role updated', 'success');
-      loadData();
+      loadData({ silent: true });
     } catch (err) {
-      addToast('Failed to update role', 'error');
+      addToast(err.response?.data?.message || 'Failed to update role', 'error');
     }
   };
 
@@ -105,14 +142,9 @@ const AdminDashboard = () => {
   const tabs = [
     { id: 'overview', label: 'Overview', icon: BarChart3 },
     { id: 'users', label: 'Users', icon: Users },
+    { id: 'settlements', label: 'Settlements', icon: Receipt },
     { id: 'activity', label: 'Activity', icon: Activity },
   ];
-
-  const roleBadge = {
-    superadmin: 'badge-danger',
-    auctioneer: 'badge-purple',
-    bidder: 'badge-green',
-  };
 
   if (loading) {
     return (
@@ -127,14 +159,16 @@ const AdminDashboard = () => {
       <div className="section-container">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
-          <div>
-            <div className="flex items-center gap-2 mb-2">
-              <Shield className="w-5 h-5 text-gold" />
-              <span className="text-xs text-gold font-semibold uppercase tracking-wider">Admin Panel</span>
-            </div>
-            <h1 className="text-3xl font-bold text-text-primary">Platform Dashboard</h1>
-          </div>
-          <button onClick={loadData} className="btn-gold-outline">
+          <PageHeader
+            align="left"
+            icon={Shield}
+            eyebrow="Admin Panel"
+            title="Platform"
+            accent="Dashboard"
+            size="md"
+            flush
+          />
+          <button onClick={() => loadData()} className="btn-gold-outline">
             <RefreshCw className="w-4 h-4" /> Refresh
           </button>
         </div>
@@ -147,11 +181,18 @@ const AdminDashboard = () => {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-                  activeTab === tab.id ? 'bg-gold-100 text-gold' : 'text-text-secondary hover:text-text-primary'
+                className={`relative flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors duration-300 ${
+                  activeTab === tab.id ? 'text-gold' : 'text-text-secondary hover:text-text-primary'
                 }`}
               >
-                <Icon className="w-4 h-4" /> {tab.label}
+                {activeTab === tab.id && (
+                  <motion.span
+                    layoutId="admin-tab-pill"
+                    className="absolute inset-0 rounded-lg bg-gold-100 border border-gold/20"
+                    transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                  />
+                )}
+                <Icon className="w-4 h-4 relative z-10" /> <span className="relative z-10">{tab.label}</span>
               </button>
             );
           })}
@@ -345,9 +386,93 @@ const AdminDashboard = () => {
           </div>
         )}
 
+        {/* Settlements Tab */}
+        {activeTab === 'settlements' && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <StatsCard icon={DollarSign} label="Total Sales" value={settlements.summary?.totalRevenue || 0} prefix="$" color="gold" />
+              <StatsCard icon={Receipt} label="Platform Commission" value={settlements.summary?.totalCommission || 0} prefix="$" color="green" delay={100} />
+              <StatsCard icon={TrendingUp} label="Seller Payouts" value={settlements.summary?.totalPayout || 0} prefix="$" color="purple" delay={200} />
+              <StatsCard icon={Activity} label="Pending Settlements" value={settlements.commissions.filter((c) => c.status === 'pending').length} color="cyan" delay={300} />
+            </div>
+
+            <div className="glass-card overflow-hidden">
+              <div className="p-4 border-b border-glass-border">
+                <p className="text-sm text-text-secondary">
+                  Settlements are created automatically when an auction with bids closes.
+                </p>
+              </div>
+              {settlements.commissions.length === 0 ? (
+                <div className="p-12 text-center text-sm text-text-muted">No settlements yet.</div>
+              ) : (
+                <div className="overflow-x-auto" data-lenis-prevent>
+                  <table className="w-full">
+                    <thead>
+                      <tr className="border-b border-glass-border">
+                        {['Auction', 'Seller', 'Winner', 'Final bid', 'Commission', 'Payout', 'Status', ''].map((h) => (
+                          <th key={h} className="text-left p-4 text-xs text-text-muted uppercase tracking-wider whitespace-nowrap">{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-glass-border">
+                      {settlements.commissions.map((c) => (
+                        <tr key={c._id} className="hover:bg-white/3 transition-colors">
+                          <td className="p-4 text-sm text-text-primary max-w-[14rem] truncate">{c.auctionItem?.title || 'Removed auction'}</td>
+                          <td className="p-4 text-sm text-text-secondary">{c.seller?.name || '-'}</td>
+                          <td className="p-4 text-sm text-text-secondary">{c.winner?.name || '-'}</td>
+                          <td className="p-4 text-sm font-bold text-text-primary font-display tabular-nums">${c.finalBidAmount?.toLocaleString()}</td>
+                          <td className="p-4 text-sm text-gold tabular-nums">${c.commissionAmount?.toLocaleString()} <span className="text-text-dim text-xs">({c.commissionRate}%)</span></td>
+                          <td className="p-4 text-sm text-neon-green tabular-nums">${c.sellerPayout?.toLocaleString()}</td>
+                          <td className="p-4">
+                            <span className={c.status === 'paid' ? 'badge-green' : c.status === 'cancelled' ? 'badge-danger' : 'badge-gold'}>{c.status}</span>
+                          </td>
+                          <td className="p-4 text-right whitespace-nowrap">
+                            {c.status === 'pending' && (
+                              <div className="flex items-center gap-2 justify-end">
+                                <button onClick={() => handleSettlement(c._id, 'paid')} className="btn-neon-green !px-3 !py-1.5 text-xs">
+                                  <CheckCircle2 className="w-3.5 h-3.5" /> Mark paid
+                                </button>
+                                <button onClick={() => handleSettlement(c._id, 'cancelled')} className="btn-ghost !px-3 !py-1.5 text-xs">Cancel</button>
+                              </div>
+                            )}
+                            {c.status === 'paid' && c.paidAt && (
+                              <span className="text-xs text-text-muted">{format(new Date(c.paidAt), 'MMM d, yyyy')}</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Activity Tab */}
         {activeTab === 'activity' && activities && (
           <div className="space-y-6">
+            <div className="glass-card p-6">
+              <h3 className="text-sm font-semibold text-text-secondary uppercase tracking-wider mb-4">Recent Auctions</h3>
+              <div className="space-y-2">
+                {(activities.recentItems || []).map((item) => (
+                  <div key={item._id} className="flex items-center gap-4 p-3 rounded-xl hover:bg-white/3 transition-colors">
+                    <div className="w-8 h-8 rounded-lg bg-gold-100 flex items-center justify-center">
+                      <Package className="w-4 h-4 text-gold" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm text-text-primary truncate">{item.title}</p>
+                      <p className="text-[10px] text-text-dim">by {item.createdBy?.name || 'unknown'} · {item.status}</p>
+                    </div>
+                    <span className="text-sm font-bold gradient-text-gold font-display">${item.currentBid?.toLocaleString()}</span>
+                    <button onClick={() => handleForceDeleteItem(item._id)} className="p-2 rounded-lg hover:bg-red-500/10 transition-colors" title="Remove auction">
+                      <Trash2 className="w-4 h-4 text-red-400" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
             <div className="glass-card p-6">
               <h3 className="text-sm font-semibold text-text-secondary uppercase tracking-wider mb-4">Recent Bids</h3>
               <div className="space-y-2">
@@ -365,6 +490,9 @@ const AdminDashboard = () => {
                       </p>
                     </div>
                     <span className="text-sm font-bold gradient-text-gold font-display">${bid.amount?.toLocaleString()}</span>
+                    <button onClick={() => handleForceDeleteBid(bid._id)} className="p-2 rounded-lg hover:bg-red-500/10 transition-colors" title="Remove bid" aria-label="Remove bid">
+                      <Trash2 className="w-4 h-4 text-red-400" />
+                    </button>
                   </div>
                 ))}
               </div>

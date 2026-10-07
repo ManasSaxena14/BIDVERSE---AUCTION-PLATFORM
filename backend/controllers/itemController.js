@@ -1,6 +1,9 @@
 const asyncHandler = require('express-async-handler');
+const mongoose = require('mongoose');
 const AuctionItem = require('../models/AuctionItem');
+const Bid = require('../models/Bid');
 const ErrorResponse = require('../utils/errorResponse');
+const escapeRegex = require('../utils/escapeRegex');
 
 /**
  * @desc    Initiate new asset allocation (Create Item)
@@ -40,15 +43,23 @@ const getItems = asyncHandler(async (req, res, next) => {
   const query = {};
 
   if (search) {
+    const pattern = escapeRegex(String(search).slice(0, 100));
     query.$or = [
-      { title: { $regex: search, $options: 'i' } },
-      { description: { $regex: search, $options: 'i' } }
+      { title: { $regex: pattern, $options: 'i' } },
+      { description: { $regex: pattern, $options: 'i' } }
     ];
   }
 
   if (category) query.category = category;
   if (status) query.status = status;
-  if (createdBy) query.createdBy = createdBy;
+  // Aggregation $match does not auto-cast ids like find() does, so a string id
+  // would silently match nothing ("My Auctions" was always empty).
+  if (createdBy) {
+    if (!mongoose.Types.ObjectId.isValid(createdBy)) {
+      return next(new ErrorResponse('Registry Failure: Invalid seller identifier.', 400));
+    }
+    query.createdBy = new mongoose.Types.ObjectId(createdBy);
+  }
 
   if (minPrice || maxPrice) {
     query.currentBid = {};
@@ -61,8 +72,8 @@ const getItems = asyncHandler(async (req, res, next) => {
   if (sort === 'price_desc') sortOption = { currentBid: -1 };
   if (sort === 'latest') sortOption = { createdAt: -1 };
 
-  const pageNum = parseInt(page);
-  const limitNum = Math.min(parseInt(limit), 100); // Max 100 items per page
+  const pageNum = Math.max(parseInt(page) || 1, 1);
+  const limitNum = Math.min(Math.max(parseInt(limit) || 10, 1), 100); // Max 100 items per page
   const skip = (pageNum - 1) * limitNum;
 
   /**
@@ -145,6 +156,28 @@ const getItems = asyncHandler(async (req, res, next) => {
 });
 
 /**
+ * @desc    Category directory: counts, live counts and total value per category
+ * @route   GET /api/items/categories
+ * @access  Public
+ */
+const getCategories = asyncHandler(async (req, res) => {
+  await AuctionItem.updateExpiredItems();
+  const categories = await AuctionItem.aggregate([
+    {
+      $group: {
+        _id: '$category',
+        count: { $sum: 1 },
+        active: { $sum: { $cond: [{ $eq: ['$status', 'active'] }, 1, 0] } },
+        totalValue: { $sum: '$currentBid' }
+      }
+    },
+    { $project: { _id: 0, name: '$_id', count: 1, active: 1, totalValue: 1 } },
+    { $sort: { count: -1, name: 1 } }
+  ]);
+  res.status(200).json({ success: true, categories });
+});
+
+/**
  * @desc    Retrieve specific asset intelligence by identifier
  * @route   GET /api/items/:id
  * @access  Public
@@ -159,15 +192,20 @@ const getItemById = asyncHandler(async (req, res, next) => {
 
   await item.populate('createdBy', 'name email');
 
-  const Bid = require('../models/Bid');
   const bids = await Bid.find({ item: req.params.id })
     .populate('user', 'name email')
     .sort({ amount: -1 });
 
+  // Highest bid on a closed auction is the winner.
+  const winner = item.status === 'closed' && bids[0]?.user
+    ? { _id: bids[0].user._id, name: bids[0].user.name, amount: bids[0].amount }
+    : null;
+
   res.status(200).json({
     success: true,
     item,
-    bids
+    bids,
+    winner
   });
 });
 
@@ -180,15 +218,36 @@ const updateItem = asyncHandler(async (req, res, next) => {
   const { title, description, startingPrice, category, image, endDate, status } = req.body;
   let item = req.resource;
 
+  const wasActive = item.status === 'active';
+
+  // A settled auction has a recorded winner and payout; reopening it would let a
+  // different winner be crowned later while the old settlement stays on file.
+  if (status === 'active' && item.status === 'closed') {
+    const settled = await require('../models/Commission').exists({ auctionItem: item._id });
+    if (settled) {
+      return next(new ErrorResponse('Protocol Violation: A settled auction cannot be reopened.', 400));
+    }
+  }
+
   if (title) item.title = title;
   if (description) item.description = description;
-  if (startingPrice) item.startingPrice = startingPrice;
+  if (startingPrice !== undefined && startingPrice !== '') {
+    item.startingPrice = startingPrice;
+    // With no bids yet the displayed price must follow the starting price.
+    const bidCount = await Bid.countDocuments({ item: item._id });
+    if (bidCount === 0) item.currentBid = startingPrice;
+  }
   if (category) item.category = category;
   if (image) item.image = image;
   if (endDate) item.endDate = endDate;
   if (status) item.status = status;
 
   await item.save();
+
+  // Closing an auction by hand settles it exactly like natural expiry.
+  if (wasActive && item.status === 'closed') {
+    await AuctionItem.settleItems([item._id]);
+  }
 
   const updatedItem = await AuctionItem.findById(item._id).populate('createdBy', 'name email');
 
@@ -210,8 +269,8 @@ const deleteItem = asyncHandler(async (req, res, next) => {
   /**
    * Cascade: Purge all associated capital proposals
    */
-  const Bid = require('../models/Bid');
   await Bid.deleteMany({ item: item._id });
+  await require('../models/Commission').deleteMany({ auctionItem: item._id, status: 'pending' });
 
   await AuctionItem.findByIdAndDelete(item._id);
 
@@ -222,6 +281,7 @@ const deleteItem = asyncHandler(async (req, res, next) => {
 });
 
 module.exports = {
+  getCategories,
   createItem,
   getItems,
   getItemById,

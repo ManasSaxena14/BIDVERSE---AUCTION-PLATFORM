@@ -1,0 +1,23 @@
+# Render blueprint for the BidVerse API (https://render.com/docs/blueprint-spec).
+# Secrets are marked `sync: false` — set their values in the Render dashboard.
+services:
+  - type: web
+    name: bidverse-auction-platform
+    runtime: node
+    rootDir: backend
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET   # keep your existing value; changing it signs every user out
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: ALLOWED_ORIGINS
+        value: https://bidverse-auction-platform.vercel.app
+      - key: COMMISSION_RATE
+        value: "10"

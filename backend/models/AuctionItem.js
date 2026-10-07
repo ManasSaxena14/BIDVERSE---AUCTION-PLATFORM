@@ -32,7 +32,8 @@ const auctionItemSchema = new mongoose.Schema({
   },
   image: {
     type: String,
-    default: 'https://via.placeholder.com/400x300?text=Auction+Asset'
+    trim: true,
+    default: ''
   },
   createdBy: {
     type: mongoose.Schema.Types.ObjectId,
@@ -64,21 +65,49 @@ auctionItemSchema.index({ title: 'text', description: 'text' });
 auctionItemSchema.index({ createdBy: 1 }); // Optimize "my auctions" queries
 
 /**
- * Virtual Definition: Synchronized expiration status
+ * Settlement: create the commission record for closed auctions that have a
+ * winning bid. Idempotent — the unique index on Commission.auctionItem makes
+ * a repeat call a no-op, so it is safe to run from several code paths.
  */
-auctionItemSchema.virtual('isExpired').get(function() {
-  return this.endDate < new Date();
-});
+auctionItemSchema.statics.settleItems = async function(itemIds) {
+  const Bid = require('./Bid');
+  const Commission = require('./Commission');
+  const rate = Number(process.env.COMMISSION_RATE) || 10;
+
+  for (const itemId of itemIds) {
+    const item = await this.findById(itemId).select('createdBy status');
+    if (!item || item.status !== 'closed') continue;
+
+    const winningBid = await Bid.findOne({ item: itemId }).sort({ amount: -1 });
+    if (!winningBid) continue;
+
+    try {
+      await Commission.create({
+        auctionItem: itemId,
+        seller: item.createdBy,
+        winner: winningBid.user,
+        finalBidAmount: winningBid.amount,
+        commissionRate: rate
+      });
+    } catch (err) {
+      if (err.code !== 11000) throw err; // already settled
+    }
+  }
+};
 
 /**
- * Temporal Synchronization: Automated liquidation for expired assets
+ * Temporal Synchronization: close expired auctions and settle them
  */
 auctionItemSchema.statics.updateExpiredItems = async function() {
-  const now = new Date();
+  const expired = await this.find({ endDate: { $lt: new Date() }, status: 'active' }).select('_id');
+  if (expired.length === 0) return { modifiedCount: 0 };
+
+  const ids = expired.map((item) => item._id);
   const result = await this.updateMany(
-    { endDate: { $lt: now }, status: 'active' },
+    { _id: { $in: ids }, status: 'active' },
     { $set: { status: 'closed' } }
   );
+  await this.settleItems(ids);
   return result;
 };
 

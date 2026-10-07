@@ -2,6 +2,7 @@ const asyncHandler = require('express-async-handler');
 const User = require('../models/User');
 const { generateToken } = require('../middleware/auth');
 const ErrorResponse = require('../utils/errorResponse');
+const serializeUser = require('../utils/serializeUser');
 
 /**
  * @desc    Establish new entity identity (Signup)
@@ -32,12 +33,7 @@ const signup = asyncHandler(async (req, res, next) => {
     success: true,
     message: 'Identity successfully established within the protocol.',
     token,
-    user: {
-      id: user._id,
-      name: user.name,
-      email: user.email,
-      role: user.role
-    }
+    user: serializeUser(user)
   });
 });
 
@@ -78,12 +74,7 @@ const login = asyncHandler(async (req, res, next) => {
     success: true,
     message: 'Authentication successful. Session established.',
     token,
-    user: {
-      id: user._id,
-      name: user.name,
-      email: user.email,
-      role: user.role
-    }
+    user: serializeUser(user)
   });
 });
 
@@ -96,7 +87,7 @@ const getMe = asyncHandler(async (req, res, next) => {
   const user = await User.findById(req.user._id).select('-password');
   res.status(200).json({
     success: true,
-    user
+    user: serializeUser(user)
   });
 });
 
@@ -106,8 +97,9 @@ const getMe = asyncHandler(async (req, res, next) => {
  * @access  Private
  */
 const updateMe = asyncHandler(async (req, res, next) => {
-  const { name, email } = req.body;
-  
+  const name = req.body.name?.trim();
+  const email = req.body.email?.trim().toLowerCase();
+
   if (!name && !email) {
     return next(new ErrorResponse('Protocol Violation: No modification parameters provided.', 400));
   }
@@ -119,20 +111,46 @@ const updateMe = asyncHandler(async (req, res, next) => {
     }
   }
 
-  const user = await User.findByIdAndUpdate(
-    req.user._id,
-    { name, email },
-    { new: true, runValidators: true }
-  ).select('-password');
-  
+  const updates = {};
+  if (name) updates.name = name;
+  if (email) updates.email = email;
+
+  const user = await User.findByIdAndUpdate(req.user._id, updates, { new: true, runValidators: true }).select('-password');
+
   res.status(200).json({
     success: true,
     message: 'Identity parameters successfully modified.',
-    user
+    user: serializeUser(user)
   });
 });
 
-module.exports = { signup, login, getMe, updateMe };
+/**
+ * @desc    Rotate account password
+ * @route   PUT /api/auth/password
+ * @access  Private
+ */
+const changePassword = asyncHandler(async (req, res, next) => {
+  const { currentPassword, newPassword } = req.body;
+
+  if (!currentPassword || !newPassword) {
+    return next(new ErrorResponse('Protocol Violation: Current and new passwords are required.', 400));
+  }
+  if (newPassword.length < 6) {
+    return next(new ErrorResponse('Protocol Violation: New password must be at least 6 characters.', 400));
+  }
+
+  const user = await User.findById(req.user._id);
+  if (!(await user.comparePassword(currentPassword))) {
+    return next(new ErrorResponse('Authentication Failure: Current password is incorrect.', 400));
+  }
+
+  user.password = newPassword; // hashed by the pre-save hook
+  await user.save();
+
+  res.status(200).json({ success: true, message: 'Password updated successfully.' });
+});
+
+module.exports = { signup, login, getMe, updateMe, changePassword };
 
 
 

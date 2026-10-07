@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import PageHeader from '../components/PageHeader';
+import Pagination from '../components/Pagination';
+import { scrollToTarget } from '../lib/scroll';
 import { useItems } from '../context/ItemContext';
 import ItemCard from '../components/ItemCard';
 import { ArrowLeft, SlidersHorizontal, Package } from 'lucide-react';
@@ -9,40 +11,53 @@ const CategoryItems = () => {
   const { categoryName } = useParams();
   const { items, fetchItems, loading } = useItems();
   const [sortBy, setSortBy] = useState('latest');
+  const [page, setPage] = useState(1);
+  const PER_PAGE = 12;
 
   useEffect(() => {
     fetchItems({ category: categoryName, limit: 100 }).catch(() => {});
-  }, [categoryName]);
+    setPage(1);
+  }, [categoryName, fetchItems]);
 
   const sortedItems = [...(items || [])].sort((a, b) => {
     if (sortBy === 'price_asc') return (a.currentBid || 0) - (b.currentBid || 0);
     if (sortBy === 'price_desc') return (b.currentBid || 0) - (a.currentBid || 0);
     return new Date(b.createdAt) - new Date(a.createdAt);
   });
+  const totalPages = Math.max(1, Math.ceil(sortedItems.length / PER_PAGE));
+  const pageItems = sortedItems.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+  const changePage = (next) => {
+    if (next < 1 || next > totalPages) return;
+    setPage(next);
+    scrollToTarget('#category-items-page', 0);
+  };
 
   return (
     <div className="page-container" id="category-items-page">
       <div className="section-container">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-12">
           <div>
-            <Link to="/categories" className="btn-ghost text-sm mb-3 inline-flex">
+            <Link to="/categories" className="btn-ghost text-sm mb-5 inline-flex -ml-4">
               <ArrowLeft className="w-4 h-4" /> Categories
             </Link>
-            <h1 className="text-3xl font-bold text-text-primary">
-              {decodeURIComponent(categoryName)}
-            </h1>
-            <p className="text-text-secondary text-sm mt-1">{sortedItems.length} items found</p>
+            <PageHeader
+              align="left"
+              tone="purple"
+              eyebrow={`${sortedItems.length} ${sortedItems.length === 1 ? 'item' : 'items'} found`}
+              title={decodeURIComponent(categoryName)}
+              size="md"
+              flush
+            />
           </div>
 
-          {/* Sort */}
           <div className="flex items-center gap-2">
             <SlidersHorizontal className="w-4 h-4 text-text-muted" />
             <select
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
+              onChange={(e) => { setSortBy(e.target.value); setPage(1); }}
               className="glass-input py-2 px-3 text-sm w-44"
               id="sort-select"
+              aria-label="Sort items"
             >
               <option value="latest">Latest First</option>
               <option value="price_asc">Price: Low → High</option>
@@ -75,11 +90,12 @@ const CategoryItems = () => {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-            {sortedItems.map((item, i) => (
+            {pageItems.map((item, i) => (
               <ItemCard key={item._id} item={item} index={i} />
             ))}
           </div>
         )}
+        {!loading && <Pagination id="category-items" page={page} totalPages={totalPages} onChange={changePage} className="mt-16" />}
       </div>
     </div>
   );
