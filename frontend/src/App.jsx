@@ -13,6 +13,7 @@ import Toast from './components/Toast';
 import Chatbot from './components/Chatbot';
 import ProtectedRoute from './components/ProtectedRoute';
 import PageTransition from './components/fx/PageTransition';
+import ScrollProgress from './components/fx/ScrollProgress';
 import { scrollToTarget, scrollToTop } from './lib/scroll';
 
 import Home from './pages/Home';
@@ -92,6 +93,9 @@ function App() {
                 <ToastProvider>
                   <div className="relative min-h-screen bg-ink-950">
                     <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[200] focus:rounded focus:bg-champagne focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-champagne-ink">Skip to content</a>
+                    <div aria-hidden="true" className="grain pointer-events-none fixed inset-0 z-[70]" />
+                    <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-0 h-[60vh] bg-[radial-gradient(ellipse_at_top,rgba(201,168,106,0.07),transparent_70%)]" />
+                    <ScrollProgress />
                     <Navbar />
                     <main id="main-content">
                     <AnimatedRoutes />

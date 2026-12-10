@@ -1,3 +1,5 @@
+import { Stagger, StaggerItem } from '../components/fx/Reveal';
+import CountIn from '../components/fx/CountIn';
 import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { Package, Pencil, Trash2, LineChart, Plus } from 'lucide-react';
@@ -62,7 +64,7 @@ const ViewMyAuctions = () => {
             ].map(([label, value, tone]) => (
               <div key={label} className="bg-ink-950 p-6">
                 <dt className="stat-label">{label}</dt>
-                <dd className={`num mt-2 text-[28px] leading-none ${tone}`}>{money(value)}</dd>
+                <dd className={`num mt-2 text-[28px] leading-none ${tone}`}><CountIn value={value} format={(n) => money(n)} /></dd>
               </div>
             ))}
           </dl>
@@ -86,11 +88,11 @@ const ViewMyAuctions = () => {
           ) : shown.length === 0 ? (
             <EmptyState icon={Package} title={show === 'live' ? 'Nothing live right now' : 'No closed lots yet'} body="Switch the filter to see your other lots." action={<button onClick={() => setShow('all')} className="btn btn-secondary">Show all</button>} />
           ) : (
-            <ul className="divide-y divide-line border-y border-line">
+            <Stagger as="ul" key={show} gap={0.05} className="divide-y divide-line border-y border-line">
               {shown.map((item) => {
                 const live = isLive(item);
                 return (
-                  <li key={item._id} className="flex flex-wrap items-center gap-x-5 gap-y-3 py-4 sm:flex-nowrap">
+                  <StaggerItem as="li" y={16} key={item._id} className="flex flex-wrap items-center gap-x-5 gap-y-3 py-4 transition-colors duration-300 hover:bg-white/[0.02] sm:flex-nowrap">
                     <Link to={`/auction/${item._id}`} className="group flex min-w-0 flex-1 basis-full items-center gap-4 sm:basis-auto">
                       <div className="media h-14 w-[74px] shrink-0 rounded">
                         <SafeImage src={item.image} alt="" loading="lazy" />
@@ -115,10 +117,10 @@ const ViewMyAuctions = () => {
                       <Link to={`/update-item/${item._id}`} className="btn btn-ghost btn-icon" aria-label={`Edit ${item.title}`} title="Edit"><Pencil className="h-4 w-4" /></Link>
                       <button onClick={() => handleDelete(item)} className="btn btn-ghost btn-icon hover:!text-down" aria-label={`Delete ${item.title}`} title="Delete"><Trash2 className="h-4 w-4" /></button>
                     </div>
-                  </li>
+                  </StaggerItem>
                 );
               })}
-            </ul>
+            </Stagger>
           )}
         </div>
       </div>

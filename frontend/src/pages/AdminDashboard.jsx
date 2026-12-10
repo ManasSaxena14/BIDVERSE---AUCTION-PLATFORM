@@ -1,3 +1,5 @@
+import { motion } from 'framer-motion';
+import CountIn from '../components/fx/CountIn';
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -162,10 +164,10 @@ const AdminDashboard = () => {
           <div className="mt-10 space-y-14">
             <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line lg:grid-cols-4">
               {[
-                ['Users', count(stats.users?.total || 0)],
-                ['Auctions', count(stats.items?.total || 0)],
-                ['Bids', count(stats.bids?.total || 0)],
-                ['Bid volume', money(stats.bids?.totalValue || 0, { compact: true })],
+                ['Users', <CountIn key="u" value={stats.users?.total || 0} />],
+                ['Auctions', <CountIn key="a" value={stats.items?.total || 0} />],
+                ['Bids', <CountIn key="b" value={stats.bids?.total || 0} />],
+                ['Bid volume', <CountIn key="v" value={stats.bids?.totalValue || 0} format={(n) => money(n, { compact: true })} />],
               ].map(([label, value]) => (
                 <div key={label} className="bg-ink-950 p-6">
                   <dt className="stat-label">{label}</dt>
@@ -215,7 +217,7 @@ const AdminDashboard = () => {
                           <span className="num text-bone">{c.value}<span className="ml-2 text-xs text-bone-3">{money(c.totalValue, { compact: true })}</span></span>
                         </div>
                         <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-line">
-                          <div className="h-full rounded-full bg-champagne/70" style={{ width: `${(c.value / categoryMax) * 100}%` }} />
+                          <motion.div className="h-full rounded-full bg-gradient-to-r from-champagne-lo to-champagne-hi" initial={{ width: 0 }} whileInView={{ width: `${(c.value / categoryMax) * 100}%` }} viewport={{ once: true }} transition={{ duration: 1.1, ease: [0.23, 1, 0.32, 1] }} />
                         </div>
                       </li>
                     ))}

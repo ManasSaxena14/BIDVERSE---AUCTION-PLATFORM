@@ -8,6 +8,17 @@
 @tailwind components;
 @tailwind utilities;
 
+@property --angle { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
+
+@keyframes bv-spin-border { to { --angle: 360deg; } }
+@keyframes bv-aurora {
+  0% { transform: translate3d(-6%, -4%, 0) rotate(0deg) scale(1); }
+  50% { transform: translate3d(5%, 6%, 0) rotate(18deg) scale(1.15); }
+  100% { transform: translate3d(-3%, 3%, 0) rotate(-10deg) scale(0.95); }
+}
+@keyframes bv-line-up { from { transform: translate3d(0, 105%, 0); } to { transform: translate3d(0, 0, 0); } }
+@keyframes bv-shimmer { from { background-position: 200% 0; } to { background-position: -20% 0; } }
+
 @layer base {
   :root {
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -31,7 +42,7 @@
     font-size: 15px;
     line-height: 1.55;
     min-height: 100vh;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   ::selection {
@@ -97,7 +108,18 @@
   .btn-lg { @apply h-12 px-6 text-[15px]; }
   .btn-icon { @apply h-10 w-10 px-0; }
 
-  .btn-primary { @apply bg-champagne text-champagne-ink hover:bg-champagne-hi; }
+  .btn-primary {
+    @apply overflow-hidden bg-champagne text-champagne-ink hover:bg-champagne-hi;
+    box-shadow: 0 8px 24px -10px rgba(201, 168, 106, 0.55);
+  }
+  /* A sheen crosses the primary button on hover. */
+  .btn-primary::after {
+    content: '';
+    @apply pointer-events-none absolute inset-y-0 -left-1/2 w-1/2;
+    background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  .btn-primary:hover::after { transform: translateX(420%) skewX(-18deg); transition: transform 750ms var(--ease-out); }
   .btn-secondary { @apply border border-line-strong bg-ink-850 text-bone hover:border-bone/25 hover:bg-ink-800; }
   .btn-ghost { @apply text-bone-2 hover:bg-white/[0.05] hover:text-bone; }
   .btn-danger { @apply border border-down/30 text-down hover:bg-down-wash; }
@@ -153,7 +175,77 @@
     box-shadow: inset 0 0 0 1px rgba(237, 232, 223, 0.06);
   }
   .media > img { @apply h-full w-full object-cover; transition: transform 600ms var(--ease-out); }
-  .group:hover .media > img.zoom { transform: scale(1.03); }
+  .group:hover .media > img.zoom { transform: scale(1.06); }
+
+  /* ---------- Motion surfaces ---------- */
+  /* Lot cards rise, gain a champagne edge and light where the cursor is. */
+  .lift {
+    @apply relative rounded-xl;
+    transition: transform 380ms var(--ease-out);
+  }
+  .lift::before {
+    content: '';
+    @apply pointer-events-none absolute -inset-px rounded-[inherit] opacity-0;
+    background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 0%), rgba(226, 198, 144, 0.35), transparent 45%);
+    transition: opacity 300ms ease;
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    padding: 1px;
+  }
+  .lift:hover { transform: translateY(-6px); }
+  .lift:hover::before { opacity: 1; }
+
+  .spotlight { position: relative; isolation: isolate; }
+  .spotlight::after {
+    content: '';
+    @apply pointer-events-none absolute inset-0 -z-10 opacity-0;
+    background: radial-gradient(380px circle at var(--mx, 50%) var(--my, 50%), rgba(201, 168, 106, 0.12), transparent 60%);
+    transition: opacity 300ms ease;
+  }
+  .spotlight:hover::after { opacity: 1; }
+
+  /* Rotating champagne edge for things that are live right now. */
+  .glow-border { position: relative; isolation: isolate; }
+  .glow-border::before {
+    content: '';
+    @apply pointer-events-none absolute -inset-px -z-10 rounded-[inherit];
+    animation: bv-spin-border 6s linear infinite;
+    background: conic-gradient(from var(--angle), rgba(201, 168, 106, 0.05), rgba(226, 198, 144, 0.9) 12%, rgba(242, 169, 59, 0.35) 22%, rgba(201, 168, 106, 0.05) 40%, rgba(201, 168, 106, 0.05) 100%);
+  }
+  .glow-border::after {
+    content: '';
+    @apply pointer-events-none absolute inset-0 -z-10 rounded-[inherit] bg-ink-900;
+  }
+
+  /* Slow drifting light behind heroes. */
+  .aurora { @apply pointer-events-none absolute inset-0 overflow-hidden; }
+  .aurora > span {
+    @apply absolute rounded-full;
+    animation: bv-aurora 22s ease-in-out infinite alternate;
+    filter: blur(80px);
+    will-change: transform;
+  }
+
+  .grain::after {
+    content: '';
+    @apply pointer-events-none absolute inset-0;
+    opacity: 0.06;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  .text-gold {
+    background: linear-gradient(100deg, #9C8250 0%, #E2C690 30%, #F6E7C4 50%, #E2C690 70%, #9C8250 100%);
+    background-size: 220% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: bv-shimmer 6s linear infinite;
+  }
+
+  .line-mask { @apply block overflow-hidden pb-[0.08em]; }
+  .line-mask > span { @apply inline-block; animation: bv-line-up 900ms cubic-bezier(0.23, 1, 0.32, 1) both; }
 }
 
 @layer utilities {
@@ -182,4 +274,27 @@
 /* Lift the assistant above the lot page's sticky bid bar on phones. */
 @media (max-width: 1023px) {
   body:has(#mobile-bid-bar) .chat-dock { bottom: 6rem; }
+}
+
+/* ---------- Gallery marquee ---------- */
+@keyframes bv-marquee {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(calc(-50% - 0.5rem), 0, 0); }
+}
+.marquee-row { animation: bv-marquee 80s linear infinite; will-change: transform; }
+.marquee-row:hover, .marquee-row:focus-within { animation-play-state: paused; }
+.marquee-mask {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .marquee-row { animation: none; }
+  .marquee-mask { overflow-x: auto; }
+}
+
+/* ---------- Lot photo magnifier ---------- */
+.lens { transition: transform 450ms var(--ease-out); transform-origin: var(--lx, 50%) var(--ly, 50%); }
+@media (hover: hover) and (pointer: fine) {
+  .lens-host:hover .lens { transform: scale(1.9); }
+  .lens-host { cursor: zoom-in; }
 }

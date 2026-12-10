@@ -29,6 +29,13 @@ export const timeLeftLabel = (endDate, now = Date.now()) => {
   const d = Math.floor(diff / DAY);
   const h = Math.floor((diff % DAY) / HOUR);
   const m = Math.floor((diff % HOUR) / 60000);
+  // Far-off closes read as a date-like span, not a four-digit day count.
+  if (d >= 365) {
+    const y = Math.floor(d / 365);
+    const mo = Math.floor((d % 365) / 30.44);
+    return mo ? `${y}y ${mo}mo` : `${y}y`;
+  }
+  if (d >= 60) return `${Math.floor(d / 30.44)}mo ${Math.floor(d % 30.44)}d`;
   if (d > 0) return `${d}d ${h}h`;
   if (h > 0) return `${h}h ${m}m`;
   return `${Math.max(m, 1)}m`;

@@ -1,3 +1,5 @@
+import { motion } from 'framer-motion';
+import CountIn from '../components/fx/CountIn';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
@@ -95,10 +97,10 @@ const UserProfile = () => {
         {/* Numbers */}
         <dl className="grid grid-cols-2 gap-px border-b border-line bg-line md:grid-cols-4">
           {[
-            ['Bids placed', count(userBids.length)],
-            ['Leading now', count(leadingCount)],
-            ['Highest bid', money(highestBid, { compact: true })],
-            ['Total bid', money(totalBid, { compact: true })],
+            ['Bids placed', <CountIn key="a" value={userBids.length} />],
+            ['Leading now', <CountIn key="b" value={leadingCount} />],
+            ['Highest bid', <CountIn key="c" value={highestBid} format={(n) => money(n, { compact: true })} />],
+            ['Total bid', <CountIn key="d" value={totalBid} format={(n) => money(n, { compact: true })} />],
           ].map(([label, value]) => (
             <div key={label} className="bg-ink-950 py-7 pr-6 odd:pl-0 even:pl-6 md:pl-6 md:first:pl-0">
               <dt className="stat-label">{label}</dt>
@@ -184,7 +186,7 @@ const UserProfile = () => {
               {level.next ? (
                 <>
                   <div className="mt-3 h-1 overflow-hidden rounded-full bg-line-strong">
-                    <div className="h-full rounded-full bg-champagne" style={{ width: `${Math.min((level.xp / level.next) * 100, 100)}%` }} />
+                    <motion.div className="h-full rounded-full bg-gradient-to-r from-champagne-lo to-champagne-hi" initial={{ width: 0 }} animate={{ width: `${Math.min((level.xp / level.next) * 100, 100)}%` }} transition={{ duration: 1.2, ease: [0.23, 1, 0.32, 1], delay: 0.3 }} />
                   </div>
                   <p className="mt-2 text-xs text-bone-3"><span className="num">{level.next - level.xp}</span> more bids to the next level</p>
                 </>

@@ -80,12 +80,47 @@ export default {
           from: { opacity: '0', transform: 'translateY(6px)' },
           to: { opacity: '1', transform: 'translateY(0)' },
         },
+        kenburns: {
+          from: { transform: 'scale(1.12) translate3d(1.5%, 1%, 0)' },
+          to: { transform: 'scale(1) translate3d(0, 0, 0)' },
+        },
+        aurora: {
+          '0%': { transform: 'translate3d(-6%, -4%, 0) rotate(0deg) scale(1)' },
+          '50%': { transform: 'translate3d(5%, 6%, 0) rotate(18deg) scale(1.15)' },
+          '100%': { transform: 'translate3d(-3%, 3%, 0) rotate(-10deg) scale(0.95)' },
+        },
+        float: {
+          '0%, 100%': { transform: 'translate3d(0, 0, 0)' },
+          '50%': { transform: 'translate3d(0, -8px, 0)' },
+        },
+        progress: {
+          from: { transform: 'scaleX(0)' },
+          to: { transform: 'scaleX(1)' },
+        },
+        'ping-soft': {
+          '0%': { transform: 'scale(1)', opacity: '0.7' },
+          '80%, 100%': { transform: 'scale(2.6)', opacity: '0' },
+        },
+        'line-up': {
+          from: { transform: 'translate3d(0, 105%, 0)' },
+          to: { transform: 'translate3d(0, 0, 0)' },
+        },
+        'spin-border': {
+          to: { '--angle': '360deg' },
+        },
       },
       animation: {
         ticker: 'ticker var(--ticker-duration, 60s) linear infinite',
         shimmer: 'shimmer 1.6s linear infinite',
         'live-pulse': 'live-pulse 2s ease-in-out infinite',
         'rise-in': 'rise-in 320ms cubic-bezier(0.23, 1, 0.32, 1) both',
+        kenburns: 'kenburns 9s cubic-bezier(0.23, 1, 0.32, 1) both',
+        aurora: 'aurora 22s ease-in-out infinite alternate',
+        float: 'float 5s ease-in-out infinite',
+        progress: 'progress var(--progress-duration, 6s) linear both',
+        'ping-soft': 'ping-soft 2s cubic-bezier(0, 0, 0.2, 1) infinite',
+        'line-up': 'line-up 900ms cubic-bezier(0.23, 1, 0.32, 1) both',
+        'spin-border': 'spin-border 6s linear infinite',
       },
     },
   },

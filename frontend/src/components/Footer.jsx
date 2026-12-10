@@ -67,7 +67,7 @@ const Footer = () => {
     </div>
     <div className="wrap">
     <div className="flex flex-col-reverse items-start gap-4 border-t border-line py-6 sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-xs text-bone-4">&copy; {new Date().getFullYear()} BidVerse</p>
+      <p className="text-xs text-bone-4">&copy; {new Date().getFullYear()} BidVerse. Every bid public, every lot on time.</p>
       <div className="flex items-center gap-1">
         {socialLinks.map(({ icon: Icon, href, label }) => (
           <a key={label} href={href} target="_blank" rel="noopener noreferrer" aria-label={label} className="btn btn-ghost btn-icon text-bone-3">
@@ -76,6 +76,20 @@ const Footer = () => {
         ))}
       </div>
     </div>
+    </div>
+    <div aria-hidden="true" className="relative overflow-hidden">
+      <p
+        className="display select-none whitespace-nowrap text-center leading-[0.8] tracking-[0.12em] text-transparent"
+        style={{
+          fontSize: 'clamp(64px, 17vw, 260px)',
+          backgroundImage: 'linear-gradient(180deg, rgba(201,168,106,0.32) 0%, rgba(201,168,106,0.04) 85%)',
+          WebkitBackgroundClip: 'text',
+          backgroundClip: 'text',
+          marginBottom: '-0.12em',
+        }}
+      >
+        BIDVERSE
+      </p>
     </div>
   </footer>
   );

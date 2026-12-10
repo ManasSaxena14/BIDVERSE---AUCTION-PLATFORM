@@ -117,12 +117,13 @@ const Navbar = () => {
                 to={link.to}
                 end={link.end}
                 className={({ isActive }) =>
-                  `relative flex items-center text-sm font-medium transition-colors ${isActive ? 'text-bone' : 'text-bone-3 hover:text-bone'}`
+                  `group/nav relative flex items-center text-sm font-medium transition-colors ${isActive ? 'text-bone' : 'text-bone-3 hover:text-bone'}`
                 }
               >
                 {({ isActive }) => (
                   <>
                     {link.label}
+                    {!isActive && <span aria-hidden="true" className="absolute inset-x-0 -bottom-px h-px origin-left scale-x-0 bg-bone/40 transition-transform duration-300 group-hover/nav:scale-x-100" />}
                     {isActive && (
                       <motion.span layoutId="nav-underline" className="absolute inset-x-0 -bottom-px h-px bg-champagne" transition={{ type: 'spring', duration: 0.35, bounce: 0 }} />
                     )}

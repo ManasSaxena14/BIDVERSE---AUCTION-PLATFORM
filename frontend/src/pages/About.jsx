@@ -1,3 +1,5 @@
+import { Reveal, Stagger, StaggerItem } from '../components/fx/Reveal';
+import CountIn from '../components/fx/CountIn';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import PageHeader from '../components/PageHeader';
@@ -51,10 +53,10 @@ const About = () => {
 
           <dl className="grid grid-cols-2 gap-px self-start overflow-hidden rounded-lg border border-line bg-line">
             {[
-              ['Lots listed', figures && count(figures.lots)],
-              ['Live now', figures && count(figures.live)],
-              ['Value listed', figures && money(figures.value, { compact: true })],
-              ['Categories', figures && count(figures.categories)],
+              ['Lots listed', figures && <CountIn value={figures.lots} />],
+              ['Live now', figures && <CountIn value={figures.live} />],
+              ['Value listed', figures && <CountIn value={figures.value} format={(n) => money(n, { compact: true })} />],
+              ['Categories', figures && <CountIn value={figures.categories} />],
             ].map(([label, value]) => (
               <div key={label} className="bg-ink-950 p-6">
                 <dt className="stat-label">{label}</dt>
@@ -66,17 +68,18 @@ const About = () => {
           </dl>
         </section>
 
-        <section className="mt-24">
+        <Reveal as="section" className="mt-24">
           <h2 className="display text-4xl">How we run the floor</h2>
-          <div className="mt-10 grid gap-x-12 gap-y-10 border-t border-line pt-10 sm:grid-cols-2">
+          <Stagger gap={0.1} className="mt-10 grid gap-x-12 gap-y-10 border-t border-line pt-10 sm:grid-cols-2">
             {principles.map((p) => (
-              <div key={p.title}>
+              <StaggerItem key={p.title} className="group">
+                <span aria-hidden="true" className="mb-4 block h-px w-10 bg-champagne transition-all duration-500 group-hover:w-24" />
                 <h3 className="text-base font-semibold text-bone">{p.title}</h3>
                 <p className="mt-2 max-w-[52ch] text-sm leading-relaxed text-bone-2">{p.body}</p>
-              </div>
+              </StaggerItem>
             ))}
-          </div>
-        </section>
+          </Stagger>
+        </Reveal>
 
         <div className="mt-24 flex flex-wrap gap-3 border-t border-line pt-10">
           <Link to="/" className="btn btn-primary btn-lg">See live auctions</Link>
