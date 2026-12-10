@@ -1,20 +1,31 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link } from 'react-router-dom';
+import { format } from 'date-fns';
+import { ChevronLeft, Pencil, Star, Trash2, PackageX, ExternalLink } from 'lucide-react';
 import { useItems } from '../context/ItemContext';
 import { useReviews } from '../context/ReviewContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import AuctionTimer from '../components/AuctionTimer';
 import BidList from '../components/BidList';
+import PriceHistory from '../components/PriceHistory';
 import ReviewForm from '../components/ReviewForm';
 import SafeImage from '../components/SafeImage';
-import {
-  ArrowLeft, TrendingUp, Tag, Star, MessageSquare, Loader2, Edit, Trash2
-} from 'lucide-react';
+import StatusChip from '../components/ui/StatusChip';
+import EmptyState from '../components/ui/EmptyState';
+import Avatar from '../components/ui/Avatar';
+import { money, changeFromOpen } from '../lib/format';
+
+const Stars = ({ value, size = 'h-3.5 w-3.5' }) => (
+  <span className="flex gap-0.5" aria-label={`${value} out of 5 stars`}>
+    {[1, 2, 3, 4, 5].map((s) => (
+      <Star key={s} className={`${size} ${s <= Math.round(value) ? 'fill-champagne text-champagne' : 'text-bone-4'}`} strokeWidth={1.6} />
+    ))}
+  </span>
+);
 
 const ViewAuctionDetails = () => {
   const { id } = useParams();
-  const navigate = useNavigate();
   const { fetchItemById } = useItems();
   const { createReview, getReviewsByAuction, deleteReview } = useReviews();
   const { user } = useAuth();
@@ -38,7 +49,7 @@ const ViewAuctionDetails = () => {
         setReviews(reviewRes.reviews || []);
       } catch {
         if (!silent) setItem(null);
-        addToast('Failed to load auction', 'error');
+        addToast("This auction couldn't be loaded", 'error');
       } finally {
         setLoading(false);
       }
@@ -55,11 +66,11 @@ const ViewAuctionDetails = () => {
     setReviewLoading(true);
     try {
       await createReview({ ...reviewData, auctionId: id });
-      addToast('Review submitted!', 'success');
+      addToast('Review posted', 'success');
       await loadData({ silent: true });
       return true;
     } catch (err) {
-      addToast(err.response?.data?.message || 'Failed to submit review', 'error');
+      addToast(err.response?.data?.message || "Your review wasn't posted. Try again.", 'error');
       return false;
     } finally {
       setReviewLoading(false);
@@ -73,13 +84,13 @@ const ViewAuctionDetails = () => {
       setReviews((prev) => prev.filter((r) => r._id !== reviewId));
       addToast('Review deleted', 'success');
     } catch (err) {
-      addToast(err.response?.data?.message || 'Failed to delete review', 'error');
+      addToast(err.response?.data?.message || "The review wasn't deleted. Try again.", 'error');
     }
   };
 
   const isActive = item?.status === 'active' && new Date(item?.endDate) > new Date();
   const isOwner = Boolean(user && item?.createdBy?._id === user.id);
-  const avgRating = reviews.length > 0 ? (reviews.reduce((s, r) => s + r.rating, 0) / reviews.length).toFixed(1) : null;
+  const avgRating = reviews.length > 0 ? reviews.reduce((s, r) => s + r.rating, 0) / reviews.length : null;
 
   // Mirrors the API's rules so the form is only offered when it can succeed.
   const participated = Boolean(user && itemBids.some((b) => b.user?._id === user.id));
@@ -88,132 +99,139 @@ const ViewAuctionDetails = () => {
   const reviewHint = !user
     ? null
     : isActive
-      ? 'Reviews open once this auction ends.'
+      ? 'Reviews open once this auction closes.'
       : alreadyReviewed
-        ? 'Thanks — you have reviewed this auction.'
+        ? "You've reviewed this auction."
         : !participated && !isOwner
-          ? 'Only bidders who took part in this auction can leave a review.'
+          ? 'Only bidders who took part in this auction can review it.'
           : null;
 
   if (loading) {
-    return <div className="page-container flex items-center justify-center"><Loader2 className="w-8 h-8 text-gold animate-spin" /></div>;
+    return (
+      <div className="page wrap" aria-busy="true">
+        <div className="skeleton h-24 w-full max-w-2xl" />
+        <div className="mt-10 grid gap-8 lg:grid-cols-[1fr_2fr]">
+          <div className="skeleton h-64" />
+          <div className="skeleton h-96" />
+        </div>
+      </div>
+    );
   }
 
   if (!item) {
-    return <div className="page-container flex items-center justify-center"><p className="text-text-muted">Auction not found</p></div>;
+    return (
+      <div className="page wrap">
+        <EmptyState icon={PackageX} title="Auction not found" body="It may have been deleted, or the link is wrong." action={<Link to="/my-auctions" className="btn btn-secondary">Your listings</Link>} />
+      </div>
+    );
   }
 
+  const current = item.currentBid || item.startingPrice || 0;
+  const change = changeFromOpen(item);
+
   return (
-    <div className="page-container" id="view-auction-page">
-      <div className="section-container">
-        <button onClick={() => navigate(-1)} className="btn-ghost mb-6 text-sm"><ArrowLeft className="w-4 h-4" /> Back</button>
+    <div className="page" id="view-auction-page">
+      <div className="wrap">
+        <Link to={isOwner ? '/my-auctions' : `/items/${item._id}`} className="inline-flex items-center gap-1 text-[13px] text-bone-3 hover:text-bone">
+          <ChevronLeft className="h-3.5 w-3.5" /> {isOwner ? 'Your listings' : 'Back to lot'}
+        </Link>
 
-        {/* Header */}
-        <div className="glass-card p-6 mb-8">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="flex items-start gap-4">
-              <SafeImage src={item.image} alt={item.title} className="w-24 h-24 rounded-xl object-cover" />
-              <div>
-                <div className="flex items-center gap-2 mb-1">
-                  {isActive ? <span className="badge-green"><span className="w-1.5 h-1.5 rounded-full bg-neon-green animate-pulse" /> LIVE</span> : <span className="badge-danger">ENDED</span>}
-                  <span className="badge-gold"><Tag className="w-3 h-3" /> {item.category}</span>
-                </div>
-                <h1 className="text-2xl font-bold text-text-primary">{item.title}</h1>
-                <p className="text-sm text-text-muted mt-1 line-clamp-2">{item.description}</p>
-              </div>
+        <header className="mt-6 flex flex-col gap-6 border-b border-line pb-8 md:flex-row md:items-end md:justify-between">
+          <div className="flex items-start gap-5">
+            <div className="media h-20 w-[106px] shrink-0 rounded-md">
+              <SafeImage src={item.image} alt="" />
             </div>
-            {isOwner && (
-              <Link to={`/update-item/${item._id}`} className="btn-gold-outline shrink-0">
-                <Edit className="w-4 h-4" /> Edit Auction
-              </Link>
-            )}
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <StatusChip item={item} />
+                <span className="chip chip-neutral">{item.category}</span>
+              </div>
+              <h1 className="display mt-2.5 text-[34px] sm:text-[40px]">{item.title}</h1>
+            </div>
           </div>
-        </div>
+          <div className="flex shrink-0 gap-2">
+            <Link to={`/items/${item._id}`} className="btn btn-secondary"><ExternalLink className="h-4 w-4" /> Public page</Link>
+            {isOwner && <Link to={`/update-item/${item._id}`} className="btn btn-secondary"><Pencil className="h-4 w-4" /> Edit</Link>}
+          </div>
+        </header>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Stats */}
-          <div className="space-y-6">
-            <div className="glass-card p-6 space-y-4">
-              <div className="text-center">
-                <p className="text-xs text-text-muted uppercase tracking-wider mb-1">Current Bid</p>
-                <p className="text-3xl font-bold gradient-text-gold font-display">${(item.currentBid || item.startingPrice)?.toLocaleString()}</p>
+        <dl className="grid grid-cols-2 gap-px border-b border-line bg-line md:grid-cols-4">
+          {[
+            ['Current bid', <span key="c" className="text-champagne-hi">{money(current)}</span>],
+            ['Opening price', money(item.startingPrice)],
+            ['Bids', itemBids.length],
+            [isActive ? 'Closes in' : 'Closed', isActive ? <AuctionTimer key="t" endDate={item.endDate} className="!text-[22px]" /> : format(new Date(item.endDate), 'd MMM yyyy')],
+          ].map(([label, value]) => (
+            <div key={label} className="bg-ink-950 py-6 pr-6 odd:pl-0 even:pl-6 md:pl-6 md:first:pl-0">
+              <dt className="stat-label">{label}</dt>
+              <dd className="stat-value">{value}</dd>
+            </div>
+          ))}
+        </dl>
+
+        <div className="mt-12 grid gap-14 lg:grid-cols-[1.4fr_1fr]">
+          <div className="min-w-0 space-y-14">
+            <section aria-labelledby="ph-heading">
+              <div className="flex items-baseline justify-between">
+                <h2 id="ph-heading" className="display text-3xl">Price history</h2>
+                {change != null && <span className="chip chip-up num">+{change.toFixed(1)}% since opening</span>}
               </div>
-              <div className="divider-glow" />
-              <div className="grid grid-cols-2 gap-4 text-center">
-                <div>
-                  <p className="text-xs text-text-muted">Starting</p>
-                  <p className="text-sm font-semibold text-text-primary">${item.startingPrice?.toLocaleString()}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-text-muted">Total Bids</p>
-                  <p className="text-sm font-semibold text-text-primary">{itemBids.length}</p>
-                </div>
+              <div className="mt-6"><PriceHistory item={item} bids={itemBids} height={180} /></div>
+            </section>
+
+            <section aria-labelledby="bh-heading">
+              <div className="flex items-baseline justify-between">
+                <h2 id="bh-heading" className="display text-3xl">Bids</h2>
+                <span className="num text-sm text-bone-3">{itemBids.length}</span>
               </div>
-              {isActive && (
-                <div className="text-center pt-2">
-                  <p className="text-xs text-text-muted mb-2">Time Remaining</p>
-                  <AuctionTimer endDate={item.endDate} size="md" />
-                </div>
+              <div className="mt-4 border-t border-line"><BidList bids={itemBids} highlightUserId={user?.id} /></div>
+            </section>
+          </div>
+
+          <section aria-labelledby="rv-heading">
+            <div className="flex items-baseline justify-between">
+              <h2 id="rv-heading" className="display text-3xl">Reviews</h2>
+              {avgRating != null && (
+                <span className="flex items-center gap-2">
+                  <Stars value={avgRating} />
+                  <span className="num text-sm text-bone">{avgRating.toFixed(1)}</span>
+                  <span className="text-xs text-bone-3">({reviews.length})</span>
+                </span>
               )}
             </div>
 
-            {avgRating && (
-              <div className="glass-card p-6 text-center">
-                <Star className="w-8 h-8 text-gold mx-auto mb-2 fill-gold" />
-                <p className="text-2xl font-bold text-gold font-display">{avgRating}</p>
-                <p className="text-xs text-text-muted">{reviews.length} reviews</p>
-              </div>
-            )}
-          </div>
-
-          {/* Bids & Reviews */}
-          <div className="lg:col-span-2 space-y-6">
-            <div className="glass-card p-6">
-              <h3 className="text-sm font-semibold text-text-secondary uppercase tracking-wider mb-4 flex items-center gap-2">
-                <TrendingUp className="w-4 h-4 text-neon-green" /> Bid History
-              </h3>
-              <BidList bids={itemBids} />
-            </div>
-
-            {/* Reviews */}
-            <div className="glass-card p-6">
-              <h3 className="text-sm font-semibold text-text-secondary uppercase tracking-wider mb-4 flex items-center gap-2">
-                <MessageSquare className="w-4 h-4 text-gold" /> Reviews
-              </h3>
-              {reviews.length > 0 ? (
-                <div className="space-y-3 mb-6">
-                  {reviews.map((review) => (
-                    <div key={review._id} className="glass-card p-4">
-                      <div className="flex items-center gap-2 mb-2">
-                        <div className="flex gap-0.5" aria-label={`${review.rating} out of 5 stars`}>
-                          {[1, 2, 3, 4, 5].map(s => (
-                            <Star key={s} className={`w-3.5 h-3.5 ${s <= review.rating ? 'fill-gold text-gold' : 'text-text-muted'}`} />
-                          ))}
-                        </div>
-                        <span className="text-xs text-text-muted">{review.reviewerId?.name || 'User'}</span>
-                        {user && (review.reviewerId?._id === user.id || user.role === 'superadmin') && (
-                          <button
-                            onClick={() => handleDeleteReview(review._id)}
-                            className="ml-auto p-1.5 rounded-lg text-text-muted hover:text-red-400 hover:bg-red-500/10 transition-colors"
-                            aria-label="Delete review"
-                            title="Delete review"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
+            {reviews.length > 0 ? (
+              <ul className="mt-4 divide-y divide-line border-y border-line">
+                {reviews.map((review) => (
+                  <li key={review._id} className="py-4">
+                    <div className="flex items-center gap-3">
+                      <Avatar name={review.reviewerId?.name} size="sm" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm text-bone">{review.reviewerId?.name || 'Bidder'}</p>
+                        <Stars value={review.rating} size="h-3 w-3" />
                       </div>
-                      <p className="text-sm text-text-secondary">{review.feedback}</p>
+                      {user && (review.reviewerId?._id === user.id || user.role === 'superadmin') && (
+                        <button onClick={() => handleDeleteReview(review._id)} className="btn btn-ghost btn-icon text-bone-3 hover:!text-down" aria-label="Delete review" title="Delete review">
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
                     </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-sm text-text-muted mb-4">No reviews yet</p>
-              )}
+                    <p className="mt-3 text-sm leading-relaxed text-bone-2">{review.feedback}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-4 border-t border-line pt-4 text-sm text-bone-3">No reviews yet.</p>
+            )}
 
-              {canReview && <ReviewForm onSubmit={handleReview} loading={reviewLoading} />}
-              {!canReview && reviewHint && <p className="text-xs text-text-muted">{reviewHint}</p>}
-            </div>
-          </div>
+            {canReview && (
+              <div className="panel mt-8 p-5">
+                <h3 className="mb-4 text-sm font-semibold text-bone">Review this auction</h3>
+                <ReviewForm onSubmit={handleReview} loading={reviewLoading} />
+              </div>
+            )}
+            {!canReview && reviewHint && <p className="mt-6 text-xs text-bone-3">{reviewHint}</p>}
+          </section>
         </div>
       </div>
     </div>

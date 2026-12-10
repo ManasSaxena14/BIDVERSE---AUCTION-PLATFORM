@@ -1,108 +1,79 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Gavel, Shield, Zap, Trophy } from 'lucide-react';
-import ParticleBackground from './ParticleBackground';
-import Scene3D from './fx/Scene3D';
-import useMediaQuery from '../hooks/useMediaQuery';
-import { EASE_OUT_EXPO } from '../lib/env';
-
-const perks = [
-  { icon: Zap, text: 'Real-time bidding with live countdowns' },
-  { icon: Shield, text: 'Secure, verified auctions' },
-  { icon: Trophy, text: 'Earn badges and climb the leaderboard' },
-];
+import { itemService } from '../services';
+import SafeImage from './SafeImage';
+import AuctionTimer from './AuctionTimer';
+import { money, priceOf } from '../lib/format';
 
 /**
- * Shared split-screen layout for Login / Signup: a cinematic 3D showcase on
- * large screens and a focused glass form card everywhere.
+ * Split layout for sign in / sign up. The left half shows a real lot that is
+ * live right now — the thing the visitor is signing up to bid on — instead
+ * of decoration. The form side stays quiet and narrow.
  */
-const AuthShell = ({ id, icon: Icon = Gavel, title, subtitle, footer, children }) => {
-  const isDesktop = useMediaQuery('(min-width: 1024px)');
+const AuthShell = ({ id, title, subtitle, footer, children }) => {
+  const [lot, setLot] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    itemService
+      .getItems({ status: 'active', limit: 12 })
+      .then((res) => {
+        if (cancelled) return;
+        const live = (res.items || []).filter((i) => i.image && new Date(i.endDate) > new Date());
+        live.sort((a, b) => priceOf(b) - priceOf(a));
+        setLot(live[0] || null);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   return (
-    <div className="min-h-screen grid lg:grid-cols-2 relative" id={id}>
-      {isDesktop && (
-        <aside className="relative overflow-hidden border-r border-white/[0.06] flex items-end">
-          <div className="absolute inset-0 bg-gradient-hero" />
-          <div className="absolute inset-0 bg-grid opacity-60" />
-          <div className="absolute inset-0 [mask-image:linear-gradient(to_right,black_78%,transparent)]">
-            <Scene3D variant="orbit" />
-          </div>
-          <div className="absolute inset-0 bg-gradient-to-t from-black via-black/20 to-transparent pointer-events-none" />
-
-          <div className="relative z-10 p-14 pb-16 max-w-xl">
-            <motion.h2
-              initial={{ opacity: 0, y: 30 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 1, delay: 0.3, ease: EASE_OUT_EXPO }}
-              className="text-5xl font-black font-display tracking-tight leading-[1.05] mb-8"
-            >
-              Where every bid <span className="gradient-text-shine">makes history.</span>
-            </motion.h2>
-            <ul className="space-y-4">
-              {perks.map(({ icon: PerkIcon, text }, i) => (
-                <motion.li
-                  key={text}
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ duration: 0.8, delay: 0.6 + i * 0.12, ease: EASE_OUT_EXPO }}
-                  className="flex items-center gap-3 text-text-secondary"
-                >
-                  <span className="w-9 h-9 rounded-xl bg-gold-100 border border-gold/20 flex items-center justify-center shrink-0">
-                    <PerkIcon className="w-4 h-4 text-gold" />
-                  </span>
-                  {text}
-                </motion.li>
-              ))}
-            </ul>
-          </div>
-        </aside>
-      )}
-
-      <main className="relative flex items-center justify-center px-4 py-28 overflow-hidden">
-        {!isDesktop && (
-          <>
-            <ParticleBackground particleCount={30} />
-            <div className="absolute inset-0 bg-gradient-hero" />
-          </>
-        )}
-
-        <motion.div
-          initial={{ opacity: 0, y: 40, scale: 0.97 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.9, ease: EASE_OUT_EXPO }}
-          className="w-full max-w-md relative z-10"
-        >
-          <div className="glass-card border-beam p-8 sm:p-10 relative overflow-hidden rounded-3xl">
-            <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-gold to-transparent" />
-
-            <div className="text-center mb-8">
-              <motion.div
-                initial={{ scale: 0, rotate: -30 }}
-                animate={{ scale: 1, rotate: 0 }}
-                transition={{ duration: 0.8, delay: 0.2, ease: [0.34, 1.56, 0.64, 1] }}
-                className="w-14 h-14 rounded-2xl bg-gradient-gold flex items-center justify-center mx-auto mb-4 shadow-glow-gold"
-              >
-                <Icon className="w-7 h-7 text-bg-deep" />
-              </motion.div>
-              <h1 className="text-3xl font-bold text-text-primary font-display">{title}</h1>
-              <p className="text-sm text-text-secondary mt-2">{subtitle}</p>
+    <div className="grid min-h-screen lg:grid-cols-[1.05fr_1fr]" id={id}>
+      <aside className="relative hidden overflow-hidden border-r border-line bg-ink-900 lg:block">
+        {lot ? (
+          <Link to={`/items/${lot._id}`} className="group absolute inset-0 block" aria-label={`View ${lot.title}`}>
+            <div className="media absolute inset-0">
+              <SafeImage src={lot.image} alt="" className="zoom" />
             </div>
-
-            {children}
-
-            {footer && (
-              <>
-                <div className="flex items-center gap-4 my-6">
-                  <div className="flex-1 divider-glow" />
-                  <span className="text-xs text-text-muted">OR</span>
-                  <div className="flex-1 divider-glow" />
+            <div className="absolute inset-0 bg-gradient-to-t from-ink-950 via-ink-950/30 to-ink-950/50" />
+            <div className="absolute inset-x-0 bottom-0 p-12">
+              <p className="kicker flex items-center gap-2 !text-live"><span className="dot-live" /> Live now</p>
+              <p className="display mt-3 max-w-md text-4xl">{lot.title}</p>
+              <div className="mt-6 flex items-end gap-10">
+                <div>
+                  <p className="stat-label">Current bid</p>
+                  <p className="price mt-1 text-2xl">{money(priceOf(lot))}</p>
                 </div>
-                <p className="text-center text-sm text-text-secondary">{footer}</p>
-              </>
-            )}
+                <div>
+                  <p className="stat-label">Closes in</p>
+                  <AuctionTimer endDate={lot.endDate} className="mt-1 block !text-lg" />
+                </div>
+              </div>
+            </div>
+          </Link>
+        ) : (
+          <div className="absolute inset-0 flex items-end p-12">
+            <p className="display max-w-md text-5xl">Rare things, fairly won.</p>
           </div>
+        )}
+      </aside>
+
+      <div className="flex items-center justify-center px-5 pb-16 pt-28 sm:px-8">
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3, ease: [0.23, 1, 0.32, 1] }}
+          className="w-full max-w-[380px]"
+        >
+          <h1 className="display text-[40px]">{title}</h1>
+          {subtitle && <p className="mt-2 text-sm text-bone-2">{subtitle}</p>}
+          <div className="mt-9">{children}</div>
+          {footer && <p className="mt-8 border-t border-line pt-6 text-sm text-bone-3">{footer}</p>}
         </motion.div>
-      </main>
+      </div>
     </div>
   );
 };

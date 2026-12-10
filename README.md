@@ -389,7 +389,7 @@ Settlements are created automatically when an auction with at least one bid clos
 
 ### Components and State
 
-**Core Components:** Navbar, Footer, Logo, ItemCard, AuctionTimer, BidList, BidModal, Chatbot, GamificationBadge, StatsCard, ReviewForm, NotificationDropdown, ParticleBackground, Testimonials, Toast, ProtectedRoute, ErrorBoundary, PageHeader, AuthShell, SafeImage, Pagination.
+**Core Components:** Navbar, Footer, Logo, ItemCard, AuctionTimer, BidList, BidModal, Chatbot, GamificationBadge, ReviewForm, NotificationDropdown, LiveTicker, PriceHistory, ItemForm, Toast, ProtectedRoute, ErrorBoundary, PageHeader, AuthShell, SafeImage, Pagination.
 
 **Animation Primitives (`fx/`):** SmoothScroll, CustomCursor, Preloader, Reveal, SplitReveal, TiltCard, Magnetic, CountUp, Marquee, Scene3D, HeroScene, ScrollProgress, AnimatedNumber, PageTransition, Burst.
 

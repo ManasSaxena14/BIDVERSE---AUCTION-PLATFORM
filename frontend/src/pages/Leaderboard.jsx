@@ -1,10 +1,11 @@
 import { useState, useEffect, useMemo } from 'react';
-import { motion } from 'framer-motion';
+import { Trophy, RefreshCw } from 'lucide-react';
 import { bidService } from '../services';
 import GamificationBadge, { calculateLevel, calculateBadges } from '../components/GamificationBadge';
 import PageHeader from '../components/PageHeader';
-import CountUp from '../components/fx/CountUp';
-import { Trophy, Crown, Medal, Award, Star } from 'lucide-react';
+import Avatar from '../components/ui/Avatar';
+import EmptyState from '../components/ui/EmptyState';
+import { money, count } from '../lib/format';
 
 const Leaderboard = () => {
   const [rows, setRows] = useState([]);
@@ -13,16 +14,18 @@ const Leaderboard = () => {
 
   // Public endpoint: ranking is computed server-side, so it works for guests
   // and never ships every bid (or any email) to the browser.
-  useEffect(() => {
-    let cancelled = false;
-    bidService
+  const load = () => {
+    setLoading(true);
+    setError(false);
+    return bidService
       .getLeaderboard({ limit: 50 })
-      .then((res) => !cancelled && setRows(res.leaderboard || []))
-      .catch(() => !cancelled && setError(true))
-      .finally(() => !cancelled && setLoading(false));
-    return () => {
-      cancelled = true;
-    };
+      .then((res) => setRows(res.leaderboard || []))
+      .catch(() => setError(true))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    load();
   }, []);
 
   const leaderboard = useMemo(
@@ -30,212 +33,86 @@ const Leaderboard = () => {
       rows.map((row) => ({
         ...row,
         level: calculateLevel(row.totalBids),
-        badges: calculateBadges({
-          totalBids: row.totalBids,
-          totalWins: row.totalWins,
-          highestBid: row.highestBid,
-          rank: row.rank
-        })
+        badges: calculateBadges({ totalBids: row.totalBids, totalWins: row.totalWins, highestBid: row.highestBid, rank: row.rank }),
       })),
-    [rows]
+    [rows],
   );
-
-  const podiumOrder = [1, 0, 2]; // silver, gold, bronze positions
-  const topThree = leaderboard.slice(0, 3);
-
-  const podiumConfig = [
-    { rank: 1, icon: Crown, color: 'text-gold', bg: 'bg-[#121212]', glowLayer: 'bg-gold/20', border: 'border-gold/40', glow: 'shadow-[0_0_80px_-10px_rgba(250,204,21,0.6)]', height: 'h-64', label: 'Grandmaster' },
-    { rank: 2, icon: Award, color: 'text-slate-300', bg: 'bg-[#0A0A0A]', glowLayer: 'bg-slate-400/10', border: 'border-slate-400/30', glow: 'shadow-[0_0_40px_-10px_rgba(148,163,184,0.3)]', height: 'h-48', label: 'Elite' },
-    { rank: 3, icon: Medal, color: 'text-amber-600', bg: 'bg-[#0A0A0A]', glowLayer: 'bg-amber-700/10', border: 'border-amber-700/30', glow: 'shadow-[0_0_40px_-10px_rgba(180,83,9,0.3)]', height: 'h-40', label: 'Veteran' },
-  ];
+  const top = leaderboard.slice(0, 3);
 
   return (
-    <div className="page-container relative overflow-hidden" id="leaderboard-page">
-      {/* Background ambient lighting */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-gold/5 rounded-[100%] blur-[120px] pointer-events-none" />
-
-      <div className="section-container relative z-10 max-w-5xl">
+    <div className="page" id="leaderboard-page">
+      <div className="wrap">
         <PageHeader
-          icon={Trophy}
-          eyebrow="Hall of Fame"
-          title="Global"
-          accent="Leaderboard"
-          subtitle="The most prestigious bidders on the platform. Status forged through legendary acquisitions."
-          className="mb-20"
+          title="Leaderboard"
+          description="Bidders ranked by the total value of their bids. Rankings update as bids are placed."
         />
 
         {loading ? (
-          <div className="space-y-6">
-            {[...Array(5)].map((_, i) => (
-              <div key={i} className="glass-card p-8 shimmer h-24 border-[#1F1F1F]" />
-            ))}
+          <div className="mt-14 space-y-3">
+            <div className="grid gap-px sm:grid-cols-3">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-40 rounded-none" />)}</div>
+            {Array.from({ length: 6 }, (_, i) => <div key={i} className="skeleton h-14 w-full" />)}
           </div>
+        ) : error ? (
+          <EmptyState className="mt-8" tone="error" icon={RefreshCw} title="Rankings didn't load" body="The auction server didn't respond." action={<button onClick={load} className="btn btn-secondary">Try again</button>} />
         ) : leaderboard.length === 0 ? (
-          <div className="glass-card max-w-lg mx-auto text-center py-24 border-[#1F1F1F]">
-            <Trophy className="w-16 h-16 text-text-muted mx-auto mb-6 opacity-30" />
-            <h3 className="text-2xl font-black text-text-primary mb-3 font-display">{error ? 'Leaderboard unavailable' : 'Vacuum of Power'}</h3>
-            <p className="text-text-secondary font-light">{error ? 'We could not load the rankings. Please try again shortly.' : 'No bids have been placed yet. The throne is empty.'}</p>
-          </div>
+          <EmptyState className="mt-8" icon={Trophy} title="No rankings yet" body="The board fills in as soon as the first bid is placed." />
         ) : (
           <>
-            {/* Grand Podium */}
-            {topThree.length >= 3 && (
-              <div className="flex items-end justify-center gap-4 sm:gap-8 mb-24 px-4 pt-10 mt-10">
-                {podiumOrder.map((podiumIdx) => {
-                  const bidder = topThree[podiumIdx];
-                  const config = podiumConfig[podiumIdx];
-                  if (!bidder) return null;
+            {/* Top three */}
+            <ol className="mt-14 grid gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-3">
+              {top.map((b, i) => (
+                <li key={b.id} className={`p-6 sm:p-7 ${i === 0 ? 'bg-ink-900' : 'bg-ink-950'}`}>
+                  <div className="flex items-center justify-between">
+                    <span className={`num text-sm ${i === 0 ? 'text-champagne' : 'text-bone-3'}`}>{String(i + 1).padStart(2, '0')}</span>
+                    {i === 0 && <Trophy className="h-4 w-4 text-champagne" strokeWidth={1.6} />}
+                  </div>
+                  <div className="mt-8 flex items-center gap-3">
+                    <Avatar name={b.name} size="lg" tone={i === 0 ? 'gold' : 'neutral'} />
+                    <div className="min-w-0">
+                      <p className="truncate text-base font-medium text-bone">{b.name}</p>
+                      <p className="text-xs text-bone-3">{b.level.name} · <span className="num">{count(b.totalBids)}</span> bids</p>
+                    </div>
+                  </div>
+                  <p className={`num mt-6 text-[28px] leading-none ${i === 0 ? 'text-champagne-hi' : 'text-bone'}`}>{money(b.totalAmount, { compact: true })}</p>
+                  <p className="mt-1.5 text-xs text-bone-3">total bid value</p>
+                </li>
+              ))}
+            </ol>
 
-                  return (
-                    <motion.div
-                      key={bidder.id}
-                      initial={{ opacity: 0, y: 120 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 1.2, delay: 0.6 + (podiumIdx === 0 ? 0.35 : podiumIdx * 0.15), ease: [0.16, 1, 0.3, 1] }}
-                      className={`flex flex-col items-center relative ${podiumIdx === 0 ? 'order-2 z-20 scale-110' : podiumIdx === 1 ? 'order-1 z-10' : 'order-3 z-10'} w-1/3 max-w-[220px]`}
-                    >
-                      {/* Ambient Dust particles specialized for podium */}
-                      {podiumIdx === 0 && (
-                        <div className="absolute -top-20 w-40 h-40 bg-gold/10 blur-[60px] animate-pulse rounded-full pointer-events-none" />
-                      )}
-
-                      {/* Avatar Hologram */}
-                      <div className={`relative mb-8 group cursor-default`}>
-                        <div className={`w-24 h-24 sm:w-32 sm:h-32 rounded-full ${config.bg} border-2 ${config.border} ${config.glow} flex items-center justify-center relative overflow-hidden backdrop-blur-3xl`}>
-                          <div className={`absolute inset-0 ${config.glowLayer} animate-pulse-glow`} />
-                          <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent z-0" />
-                          <span className={`text-4xl sm:text-6xl font-black ${config.color} font-display relative z-10 drop-shadow-2xl`}>
-                            {bidder.name?.charAt(0).toUpperCase()}
+            {/* Full table */}
+            <div className="mt-12 overflow-x-auto">
+              <table className="ledger min-w-[560px]">
+                <thead>
+                  <tr>
+                    <th className="w-14">Rank</th>
+                    <th>Bidder</th>
+                    <th className="hidden md:table-cell">Level</th>
+                    <th className="text-right">Lots</th>
+                    <th className="hidden text-right sm:table-cell">Bids</th>
+                    <th className="text-right">Bid value</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {leaderboard.map((b, i) => (
+                    <tr key={b.id}>
+                      <td className={`num ${i < 3 ? 'text-champagne' : 'text-bone-4'}`}>{String(i + 1).padStart(2, '0')}</td>
+                      <td>
+                        <div className="flex items-center gap-3">
+                          <Avatar name={b.name} size="sm" />
+                          <span className="truncate text-bone">{b.name}</span>
+                          <span className="hidden gap-1 lg:flex">
+                            {b.badges.slice(0, 3).map((id) => <GamificationBadge key={id} badgeId={id} variant="icon" />)}
                           </span>
                         </div>
-                        <motion.div 
-                          animate={{ y: [0, -5, 0] }} 
-                          transition={{ repeat: Infinity, duration: 3 }}
-                          className={`absolute -top-4 -right-4 w-12 h-12 rounded-full bg-bg-deep border-4 ${config.border} flex items-center justify-center shadow-2xl z-20`}
-                        >
-                          <config.icon className={`w-6 h-6 ${config.color}`} />
-                        </motion.div>
-                      </div>
-
-                      <div className="text-center px-2 z-20 mb-6">
-                        <p className="text-lg sm:text-xl font-black text-text-primary truncate w-full mb-1 tracking-tight">{bidder.name}</p>
-                        <p className="text-[10px] text-text-muted font-black uppercase tracking-[0.3em] mb-3">{config.label}</p>
-                        <div className={`text-2xl sm:text-3xl font-black font-display ${config.color} tracking-tighter drop-shadow-xl`}>
-                          <CountUp value={bidder.totalAmount} prefix="$" />
-                        </div>
-                      </div>
-
-                      {/* Monolith Pillar */}
-                      <div className={`w-full rounded-t-3xl bg-gradient-to-t from-[#050505] to-[#121212] border-x-2 border-t-2 ${config.border} flex items-start pt-8 justify-center ${config.height} relative overflow-hidden shadow-2xl group`}>
-                         {/* Scanline Effect */}
-                        <div className="absolute inset-x-0 top-0 h-1/2 w-full bg-gradient-to-b from-white/[0.05] to-transparent -translate-y-full group-hover:animate-shimmer-slow pointer-events-none" />
-                        
-                        <div className={`absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-${config.color.split('-')[1]} to-transparent opacity-80`} />
-                        <span className={`text-7xl font-black ${config.color} opacity-[0.03] font-display select-none`}>{config.rank}</span>
-                      </div>
-                    </motion.div>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Exclusive Roster Table */}
-            <div className="glass-card overflow-hidden border-[#1F1F1F]">
-              <div className="p-6 border-b border-[#1F1F1F] bg-[#111111]">
-                <div className="grid grid-cols-12 gap-4 text-xs text-text-muted uppercase tracking-[0.15em] font-bold">
-                  <div className="col-span-1 md:col-span-1 text-center">Pos</div>
-                  <div className="col-span-6 md:col-span-5">Identity</div>
-                  <div className="hidden md:block md:col-span-2 text-center">Status</div>
-                  <div className="col-span-2 md:col-span-1 text-center">Items</div>
-                  <div className="col-span-3 md:col-span-3 text-right">Acquisition Vol.</div>
-                </div>
-              </div>
-
-              <div className="divide-y divide-[#1F1F1F]">
-                {leaderboard.map((bidder, i) => {
-                  const rankColors = {
-                    0: 'text-gold',
-                    1: 'text-slate-300',
-                    2: 'text-amber-700',
-                  };
-                  return (
-                    <motion.div
-                      key={bidder.id}
-                      initial={{ opacity: 0, x: -20 }}
-                      whileInView={{ opacity: 1, x: 0 }}
-                      viewport={{ once: true }}
-                      transition={{ duration: 0.5, delay: Math.min(i * 0.05, 0.5) }}
-                      className={`grid grid-cols-12 gap-4 items-center p-8 transition-all duration-500 hover:bg-[#0A0A0A] group relative overflow-hidden border-b border-white/5 ${i === 0 ? 'bg-gold/[0.03]' : 'bg-[#050505]'}`}
-                    >
-                      {/* Shimmer Effect */}
-                      <div className="absolute inset-y-0 left-0 w-1 bg-gold scale-y-0 group-hover:scale-y-100 transition-transform duration-500 origin-top" />
-                      <div className="absolute inset-x-0 h-px top-0 bg-gradient-to-r from-transparent via-white/5 to-transparent -translate-x-full group-hover:animate-shimmer-slow pointer-events-none" />
-
-                      {/* Rank Position */}
-                      <div className="col-span-1 md:col-span-1 flex justify-center">
-                        <span className={`text-lg font-black font-display ${rankColors[i] || 'text-text-muted opacity-30 group-hover:opacity-100 transition-opacity'}`}>
-                          {i < 3 ? <Star className={`w-6 h-6 ${rankColors[i]} fill-current drop-shadow-lg`} /> : `${i + 1 < 10 ? '0' : ''}${i + 1}`}
-                        </span>
-                      </div>
- 
-                      {/* Identity */}
-                      <div className="col-span-6 md:col-span-4 flex items-center gap-5">
-                        <div className={`w-14 h-14 rounded-2xl flex items-center justify-center border transition-all duration-500 relative overflow-hidden group-hover:rotate-3 ${i < 3 ? 'bg-[#0D0D0D] border-gold/40 shadow-glow-gold-sm' : 'bg-[#121212] border-white/10 group-hover:border-white/30'}`}>
-                           <div className={`absolute inset-0 bg-gradient-to-br ${i === 0 ? 'from-gold/20 to-transparent' : 'from-white/5 to-transparent'} opacity-0 group-hover:opacity-100 transition-opacity`} />
-                           <span className={`text-xl font-black font-display relative z-10 ${i < 3 ? 'text-gold' : 'text-text-secondary group-hover:text-text-primary'}`}>
-                            {bidder.name?.charAt(0).toUpperCase()}
-                          </span>
-                        </div>
-                        <div className="min-w-0">
-                          <p className={`text-lg font-black truncate tracking-tight ${i < 3 ? 'text-text-primary' : 'text-text-secondary group-hover:text-text-primary transition-colors'}`}>{bidder.name}</p>
-                          <div className="flex items-center gap-2 mt-1">
-                             <div className="flex gap-1">
-                                {(bidder.badges || []).slice(0, 3).map((badgeId, bIdx) => (
-                                   <GamificationBadge key={bIdx} badgeId={badgeId} size="sm" showTooltip={true} />
-                                ))}
-                             </div>
-                             <span className="text-[10px] text-text-muted font-bold tracking-widest uppercase">{bidder.totalBids} BIDS</span>
-                          </div>
-                        </div>
-                      </div>
- 
-                      {/* Status/Level */}
-                      <div className="hidden md:block md:col-span-3 text-center">
-                         <div className="flex flex-col items-center">
-                            <span className={`px-4 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-[0.2em] border shadow-2xl transition-all duration-500 ${i < 3 ? 'border-gold/40 text-gold bg-gold/10' : 'border-white/10 bg-white/5 text-text-muted group-hover:border-white/30 group-hover:text-text-primary'}`}>
-                              {bidder.level.name} LEVEL
-                            </span>
-                            <div className="w-24 h-1 bg-white/5 mt-2 rounded-full overflow-hidden">
-                               <motion.div
-                                className="h-full bg-gradient-to-r from-gold-dim to-gold"
-                                initial={{ width: 0 }}
-                                whileInView={{ width: `${Math.min((bidder.totalBids / (bidder.level.next || 100)) * 100, 100)}%` }}
-                                viewport={{ once: true }}
-                                transition={{ duration: 1.2, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                              />
-                            </div>
-                         </div>
-                      </div>
- 
-                      {/* Item Count */}
-                      <div className="col-span-2 md:col-span-1 text-center font-black font-display text-text-primary tabular-nums">
-                        {bidder.itemCount}
-                      </div>
- 
-                      {/* Total Volume */}
-                      <div className="col-span-3 md:col-span-3 text-right">
-                        <div className="flex flex-col items-end">
-                           <span className={`text-2xl font-black font-display tracking-tight leading-none ${i === 0 ? 'gradient-text-gold animate-glow-soft' : i < 3 ? 'text-text-primary' : 'text-text-secondary group-hover:text-text-primary'}`}>
-                            ${bidder.totalAmount.toLocaleString()}
-                          </span>
-                          <span className="text-[10px] text-text-muted font-bold tracking-widest group-hover:text-gold/60 transition-colors uppercase mt-1">Volume Portfolio</span>
-                        </div>
-                      </div>
-                    </motion.div>
-
-                  );
-                })}
-              </div>
+                      </td>
+                      <td className="hidden text-bone-2 md:table-cell">{b.level.name}</td>
+                      <td className="num text-right text-bone-2">{count(b.itemCount)}</td>
+                      <td className="num hidden text-right text-bone-2 sm:table-cell">{count(b.totalBids)}</td>
+                      <td className={`num text-right ${i < 3 ? 'text-champagne-hi' : 'text-bone'}`}>{money(b.totalAmount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </>
         )}

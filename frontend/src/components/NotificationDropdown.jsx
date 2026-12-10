@@ -4,40 +4,32 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Bell, Gavel, TrendingUp, Clock, Trophy, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { authService } from '../services';
 import { useAuth } from '../context/AuthContext';
-import { EASE_OUT_EXPO } from '../lib/env';
+import { relativeTime } from '../lib/format';
 
 const POLL_MS = 60 * 1000;
 
 const TYPE_STYLE = {
-  outbid: { icon: AlertTriangle, color: 'text-red-400 bg-red-500/10' },
-  leading: { icon: TrendingUp, color: 'text-neon-green bg-neon-green-dim' },
-  ending: { icon: Clock, color: 'text-gold bg-gold-100' },
-  won: { icon: Trophy, color: 'text-gold bg-gold-100' },
-  new_bid: { icon: Gavel, color: 'text-neon-purple bg-neon-purple-dim' },
-  closed: { icon: CheckCircle2, color: 'text-neon-cyan bg-neon-cyan-dim' },
-};
-
-const formatTime = (date) => {
-  const diff = Date.now() - new Date(date).getTime();
-  if (diff < 0) return `in ${Math.max(1, Math.round(-diff / 3600000))}h`;
-  if (diff < 60000) return 'Just now';
-  if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`;
-  if (diff < 86400000) return `${Math.floor(diff / 3600000)}h ago`;
-  return `${Math.floor(diff / 86400000)}d ago`;
+  outbid: { icon: AlertTriangle, tone: 'text-down' },
+  leading: { icon: TrendingUp, tone: 'text-up' },
+  ending: { icon: Clock, tone: 'text-live' },
+  won: { icon: Trophy, tone: 'text-champagne-hi' },
+  new_bid: { icon: Gavel, tone: 'text-bone-2' },
+  closed: { icon: CheckCircle2, tone: 'text-bone-2' },
 };
 
 const seenKey = (userId) => `bidverse:notif-seen:${userId}`;
 
 /**
- * Live activity feed backed by GET /auth/notifications (outbid, leading,
- * ending soon, won, new bids on your listings). "Unread" is per-user and kept
- * client-side as the timestamp of the last time the panel was opened.
+ * Activity feed backed by GET /auth/notifications (outbid, leading, ending
+ * soon, won, new bids on your listings). "Unread" is per user and kept
+ * client-side as the time the panel was last opened.
  */
 const NotificationDropdown = () => {
   const { user } = useAuth();
   const userId = user?.id;
   const [isOpen, setIsOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
+  const [loaded, setLoaded] = useState(false);
   const [lastSeen, setLastSeen] = useState(0);
   const dropdownRef = useRef(null);
 
@@ -46,7 +38,9 @@ const NotificationDropdown = () => {
       const res = await authService.getNotifications();
       setNotifications(res.notifications || []);
     } catch {
-      /* a failed poll just keeps the previous list */
+      /* a failed poll keeps the previous list */
+    } finally {
+      setLoaded(true);
     }
   }, []);
 
@@ -66,8 +60,13 @@ const NotificationDropdown = () => {
     const handleClickOutside = (e) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target)) setIsOpen(false);
     };
+    const onKey = (e) => e.key === 'Escape' && setIsOpen(false);
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', onKey);
+    };
   }, []);
 
   const unread = notifications.filter((n) => new Date(n.time).getTime() > lastSeen && new Date(n.time) <= Date.now()).length;
@@ -77,13 +76,11 @@ const NotificationDropdown = () => {
     setIsOpen(next);
     if (next) {
       load();
-      const now = Date.now();
       try {
-        localStorage.setItem(seenKey(userId), String(now));
+        localStorage.setItem(seenKey(userId), String(Date.now()));
       } catch {
-        /* storage unavailable — badge just reappears next visit */
+        /* storage unavailable: the badge just reappears next visit */
       }
-      // Keep the badge visible while the panel is open; clear it on close.
     } else {
       setLastSeen(Date.now());
     }
@@ -93,82 +90,71 @@ const NotificationDropdown = () => {
     <div ref={dropdownRef} className="relative">
       <button
         onClick={toggle}
-        className="relative p-2 rounded-xl hover:bg-white/5 transition-colors"
+        className="btn btn-ghost btn-icon relative"
         id="notification-bell"
         aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}
         aria-expanded={isOpen}
       >
-        <Bell className="w-5 h-5 text-text-secondary hover:text-gold transition-colors" />
-        <AnimatePresence>
-          {unread > 0 && !isOpen && (
-            <motion.span
-              initial={{ scale: 0 }}
-              animate={{ scale: 1 }}
-              exit={{ scale: 0 }}
-              className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 bg-gold rounded-full flex items-center justify-center shadow-glow-gold-sm"
-            >
-              <span className="text-[9px] font-bold text-bg-deep">{Math.min(unread, 9)}{unread > 9 ? '+' : ''}</span>
-            </motion.span>
-          )}
-        </AnimatePresence>
+        <Bell className="h-[18px] w-[18px]" strokeWidth={1.8} />
+        {unread > 0 && !isOpen && (
+          <span className="num absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-champagne px-1 text-[10px] font-medium text-champagne-ink">
+            {Math.min(unread, 9)}{unread > 9 ? '+' : ''}
+          </span>
+        )}
       </button>
 
       <AnimatePresence>
         {isOpen && (
           <motion.div
-            initial={{ opacity: 0, y: -10, scale: 0.96 }}
+            initial={{ opacity: 0, y: -4, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -10, scale: 0.96 }}
-            transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
+            exit={{ opacity: 0, transition: { duration: 0.1 } }}
+            transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
             style={{ transformOrigin: 'top right' }}
-            // Phones: pinned to the viewport with side margins (anchoring to the
-            // bell pushed it off-screen). Desktop: classic dropdown under the bell.
-            className="fixed inset-x-4 top-[4.5rem] lg:absolute lg:inset-x-auto lg:right-0 lg:top-full lg:mt-3 lg:w-96 glass-card overflow-hidden z-50 shadow-glass-lg"
+            className="popover fixed inset-x-4 top-[4.25rem] z-50 overflow-hidden lg:absolute lg:inset-x-auto lg:right-0 lg:top-full lg:mt-2 lg:w-96"
           >
-            <div className="p-4 border-b border-glass-border flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-text-primary">Notifications</h3>
-              <span className="badge-gold text-[10px]">{notifications.length} total</span>
+            <div className="flex items-center justify-between border-b border-line px-4 py-3">
+              <h2 className="text-sm font-semibold text-bone">Notifications</h2>
+              {notifications.length > 0 && <span className="num text-xs text-bone-3">{notifications.length}</span>}
             </div>
 
-            <div className="max-h-96 overflow-y-auto hide-scrollbar" data-lenis-prevent>
-              {notifications.length === 0 ? (
-                <div className="p-8 text-center">
-                  <Bell className="w-8 h-8 text-text-muted mx-auto mb-3" />
-                  <p className="text-sm text-text-secondary">You&apos;re all caught up</p>
-                  <p className="text-xs text-text-muted mt-1">Bid on an auction to start receiving updates.</p>
+            <div className="max-h-[26rem] overflow-y-auto overscroll-contain">
+              {!loaded ? (
+                <div className="space-y-3 p-4">
+                  {[0, 1, 2].map((i) => <div key={i} className="skeleton h-10 w-full" />)}
+                </div>
+              ) : notifications.length === 0 ? (
+                <div className="px-6 py-10 text-center">
+                  <p className="text-sm text-bone">You're up to date</p>
+                  <p className="mt-1 text-xs text-bone-3">Bid on a lot and you'll hear when you're outbid or win.</p>
                 </div>
               ) : (
-                notifications.map((notif, i) => {
-                  const style = TYPE_STYLE[notif.type] || TYPE_STYLE.leading;
-                  const Icon = style.icon;
-                  const isNew = new Date(notif.time).getTime() > lastSeen;
-                  return (
-                    <motion.div
-                      key={notif.id}
-                      initial={{ opacity: 0, x: -10 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: Math.min(i, 8) * 0.04, duration: 0.4, ease: EASE_OUT_EXPO }}
-                    >
-                      <Link
-                        to={notif.link || '/'}
-                        onClick={() => setIsOpen(false)}
-                        className="flex items-start gap-3 px-4 py-3 hover:bg-white/[0.04] transition-colors border-b border-glass-border last:border-b-0"
-                      >
-                        <div className={`mt-0.5 w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${style.color}`}>
-                          <Icon className="w-4 h-4" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium text-text-primary flex items-center gap-2">
-                            {notif.title}
-                            {isNew && <span className="w-1.5 h-1.5 rounded-full bg-gold shrink-0" />}
-                          </p>
-                          <p className="text-xs text-text-muted line-clamp-2">{notif.subtitle}</p>
-                        </div>
-                        <span className="text-[10px] text-text-dim whitespace-nowrap mt-1">{formatTime(notif.time)}</span>
-                      </Link>
-                    </motion.div>
-                  );
-                })
+                <ul className="divide-y divide-line">
+                  {notifications.map((notif) => {
+                    const s = TYPE_STYLE[notif.type] || TYPE_STYLE.leading;
+                    const Icon = s.icon;
+                    const isNew = new Date(notif.time).getTime() > lastSeen;
+                    return (
+                      <li key={notif.id}>
+                        <Link
+                          to={notif.link || '/'}
+                          onClick={() => setIsOpen(false)}
+                          className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-white/[0.03]"
+                        >
+                          <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${s.tone}`} strokeWidth={1.9} />
+                          <div className="min-w-0 flex-1">
+                            <p className="flex items-center gap-2 text-sm text-bone">
+                              {notif.title}
+                              {isNew && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-champagne" aria-label="New" />}
+                            </p>
+                            <p className="mt-0.5 line-clamp-2 text-xs text-bone-3">{notif.subtitle}</p>
+                          </div>
+                          <span className="num whitespace-nowrap text-2xs text-bone-4">{relativeTime(notif.time)}</span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
               )}
             </div>
           </motion.div>

@@ -1,10 +1,20 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { Link, useNavigate } from 'react-router-dom';
+import { ChevronLeft, Loader2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { authService } from '../services';
-import { ArrowLeft, User, Mail, Save, Loader2, Lock, KeyRound } from 'lucide-react';
+import PageHeader from '../components/PageHeader';
+
+const Row = ({ title, hint, children }) => (
+  <section className="grid gap-6 border-t border-line py-10 md:grid-cols-[240px_1fr] md:gap-12">
+    <div>
+      <h2 className="text-sm font-semibold text-bone">{title}</h2>
+      {hint && <p className="mt-1 text-xs leading-relaxed text-bone-3">{hint}</p>}
+    </div>
+    <div className="max-w-md">{children}</div>
+  </section>
+);
 
 const EditProfile = () => {
   const { user, updateProfile } = useAuth();
@@ -14,18 +24,17 @@ const EditProfile = () => {
   const [loading, setLoading] = useState(false);
   const [passwords, setPasswords] = useState({ currentPassword: '', newPassword: '', confirm: '' });
   const [pwLoading, setPwLoading] = useState(false);
-
-  const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
+  const [pwError, setPwError] = useState('');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
     try {
       await updateProfile(formData);
-      addToast('Profile updated!', 'success');
+      addToast('Profile saved', 'success');
       navigate('/profile');
     } catch (err) {
-      addToast(err.response?.data?.message || 'Failed to update', 'error');
+      addToast(err.response?.data?.message || "Your profile wasn't saved. Try again.", 'error');
     } finally {
       setLoading(false);
     }
@@ -33,108 +42,77 @@ const EditProfile = () => {
 
   const handlePasswordSubmit = async (e) => {
     e.preventDefault();
+    setPwError('');
     if (passwords.newPassword !== passwords.confirm) {
-      addToast('New passwords do not match', 'error');
+      setPwError("The new passwords don't match.");
       return;
     }
     setPwLoading(true);
     try {
-      await authService.changePassword({
-        currentPassword: passwords.currentPassword,
-        newPassword: passwords.newPassword,
-      });
-      addToast('Password updated', 'success');
+      await authService.changePassword({ currentPassword: passwords.currentPassword, newPassword: passwords.newPassword });
+      addToast('Password changed', 'success');
       setPasswords({ currentPassword: '', newPassword: '', confirm: '' });
     } catch (err) {
-      addToast(err.response?.data?.message || 'Failed to update password', 'error');
+      setPwError(err.response?.data?.message || "Your password wasn't changed. Check your current password.");
     } finally {
       setPwLoading(false);
     }
   };
 
-  const handlePwChange = (e) => setPasswords({ ...passwords, [e.target.name]: e.target.value });
-
   return (
-    <div className="page-container" id="edit-profile-page">
-      <div className="section-container max-w-lg">
-        <button onClick={() => navigate(-1)} className="btn-ghost mb-6 text-sm"><ArrowLeft className="w-4 h-4" /> Back</button>
+    <div className="page" id="edit-profile-page">
+      <div className="wrap">
+        <Link to="/profile" className="inline-flex items-center gap-1 text-[13px] text-bone-3 hover:text-bone">
+          <ChevronLeft className="h-3.5 w-3.5" /> Your profile
+        </Link>
+        <PageHeader className="mt-5" size="md" title="Settings" />
 
-        <motion.div initial={{ opacity: 0, y: 30, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }} className="glass-card border-beam p-8 relative overflow-hidden rounded-3xl">
-          <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-gold to-transparent" />
-
-          <div className="text-center mb-8">
-            <div className="w-16 h-16 rounded-2xl bg-gradient-gold flex items-center justify-center mx-auto mb-4 shadow-glow-gold-sm">
-              <span className="text-2xl font-bold text-bg-deep font-display">{user?.name?.charAt(0).toUpperCase()}</span>
-            </div>
-            <h1 className="text-2xl font-bold text-text-primary">Edit Profile</h1>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-6 stagger-in">
-            <div>
-              <label className="block text-sm text-text-secondary mb-2" htmlFor="edit-name">Name</label>
-              <div className="relative">
-                <User className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted" />
-                <input type="text" id="edit-name" name="name" value={formData.name} onChange={handleChange} required className="glass-input pl-11" />
+        <div className="mt-10">
+          <Row title="Profile" hint="Your name appears next to your bids and on the leaderboard.">
+            <form onSubmit={handleSubmit} className="space-y-5">
+              <div>
+                <label className="label" htmlFor="edit-name">Name</label>
+                <input id="edit-name" name="name" autoComplete="name" value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} required className="field" />
               </div>
-            </div>
-            <div>
-              <label className="block text-sm text-text-secondary mb-2" htmlFor="edit-email">Email</label>
-              <div className="relative">
-                <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted" />
-                <input type="email" id="edit-email" name="email" value={formData.email} onChange={handleChange} required className="glass-input pl-11" />
+              <div>
+                <label className="label" htmlFor="edit-email">Email</label>
+                <input type="email" spellCheck={false} id="edit-email" name="email" autoComplete="email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} required className="field" />
               </div>
-            </div>
-            <button type="submit" disabled={loading} className="w-full btn-gold py-3.5 text-base" id="save-profile-btn">
-              {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <><Save className="w-5 h-5" /> Save Changes</>}
-            </button>
-          </form>
-        </motion.div>
+              <button type="submit" disabled={loading} className="btn btn-primary" id="save-profile-btn">
+                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save profile'}
+              </button>
+            </form>
+          </Row>
 
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.9, delay: 0.15, ease: [0.16, 1, 0.3, 1] }}
-          className="glass-card p-8 relative overflow-hidden rounded-3xl mt-6"
-        >
-          <div className="flex items-center gap-3 mb-6">
-            <div className="w-10 h-10 rounded-xl bg-neon-purple-dim flex items-center justify-center">
-              <KeyRound className="w-5 h-5 text-neon-purple" />
-            </div>
-            <div>
-              <h2 className="text-lg font-bold text-text-primary">Change Password</h2>
-              <p className="text-xs text-text-muted">Use at least 6 characters</p>
-            </div>
-          </div>
-
-          <form onSubmit={handlePasswordSubmit} className="space-y-4">
-            {[
-              { name: 'currentPassword', label: 'Current password', autoComplete: 'current-password' },
-              { name: 'newPassword', label: 'New password', autoComplete: 'new-password' },
-              { name: 'confirm', label: 'Confirm new password', autoComplete: 'new-password' },
-            ].map((field) => (
-              <div key={field.name}>
-                <label className="block text-sm text-text-secondary mb-2" htmlFor={`pw-${field.name}`}>{field.label}</label>
-                <div className="relative">
-                  <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted" />
+          <Row title="Password" hint="Use at least 6 characters. You'll stay signed in on this device.">
+            <form onSubmit={handlePasswordSubmit} className="space-y-5">
+              {[
+                { name: 'currentPassword', label: 'Current password', autoComplete: 'current-password' },
+                { name: 'newPassword', label: 'New password', autoComplete: 'new-password' },
+                { name: 'confirm', label: 'Confirm new password', autoComplete: 'new-password' },
+              ].map((f) => (
+                <div key={f.name}>
+                  <label className="label" htmlFor={`pw-${f.name}`}>{f.label}</label>
                   <input
                     type="password"
-                    id={`pw-${field.name}`}
-                    name={field.name}
-                    value={passwords[field.name]}
-                    onChange={handlePwChange}
-                    autoComplete={field.autoComplete}
-                    minLength={field.name === 'currentPassword' ? undefined : 6}
+                    id={`pw-${f.name}`}
+                    name={f.name}
+                    value={passwords[f.name]}
+                    onChange={(e) => { setPasswords({ ...passwords, [e.target.name]: e.target.value }); setPwError(''); }}
+                    autoComplete={f.autoComplete}
+                    minLength={f.name === 'currentPassword' ? undefined : 6}
                     required
-                    className="glass-input pl-11"
+                    className="field"
                   />
                 </div>
-              </div>
-            ))}
-            <button type="submit" disabled={pwLoading} className="w-full btn-gold-outline py-3">
-              {pwLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Update Password'}
-            </button>
-          </form>
-        </motion.div>
+              ))}
+              {pwError && <p role="alert" className="text-sm text-down">{pwError}</p>}
+              <button type="submit" disabled={pwLoading} className="btn btn-secondary">
+                {pwLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Change password'}
+              </button>
+            </form>
+          </Row>
+        </div>
       </div>
     </div>
   );
