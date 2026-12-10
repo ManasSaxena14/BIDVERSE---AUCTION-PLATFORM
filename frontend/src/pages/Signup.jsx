@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Loader2, Eye, EyeOff, Check } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import AuthShell from '../components/AuthShell';
+import { returnPath } from '../lib/returnTo';
 
 const roles = [
   { value: 'bidder', label: 'Bidder', desc: 'Bid on live lots' },
@@ -27,14 +28,16 @@ const Signup = () => {
   const { signup, user } = useAuth();
   const { addToast } = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
+  const destination = returnPath(location);
   const [formData, setFormData] = useState({ name: '', email: '', password: '', role: 'bidder' });
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (user) navigate('/', { replace: true });
-  }, [user, navigate]);
+    if (user) navigate(destination, { replace: true });
+  }, [user, destination, navigate]);
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -62,7 +65,7 @@ const Signup = () => {
       id="signup-page"
       title="Create an account"
       subtitle="Free to join. Choose how you'll use BidVerse."
-      footer={<>Already have an account? <Link to="/login" className="link">Sign in</Link></>}
+      footer={<>Already have an account? <Link to="/login" state={location.state} className="link">Sign in</Link></>}
     >
       <form onSubmit={handleSubmit} className="space-y-5">
         <fieldset>
