@@ -62,12 +62,12 @@ const AnimatedRoutes = () => {
         <Route path="/signup" element={page(<Signup />)} />
         <Route path="/login" element={page(<Login />)} />
         <Route path="/items/:id" element={page(<ProtectedRoute><ItemDetails /></ProtectedRoute>)} />
-        <Route path="/about" element={page(<About />)} />
-        <Route path="/how-it-works" element={page(<HowItWorks />)} />
-        <Route path="/categories" element={page(<Categories />)} />
-        <Route path="/leaderboard" element={page(<Leaderboard />)} />
+        <Route path="/about" element={page(<ProtectedRoute><About /></ProtectedRoute>)} />
+        <Route path="/how-it-works" element={page(<ProtectedRoute><HowItWorks /></ProtectedRoute>)} />
+        <Route path="/categories" element={page(<ProtectedRoute><Categories /></ProtectedRoute>)} />
+        <Route path="/leaderboard" element={page(<ProtectedRoute><Leaderboard /></ProtectedRoute>)} />
         <Route path="/auction/:id" element={page(<ProtectedRoute><ViewAuctionDetails /></ProtectedRoute>)} />
-        <Route path="/category/:categoryName" element={page(<CategoryItems />)} />
+        <Route path="/category/:categoryName" element={page(<ProtectedRoute><CategoryItems /></ProtectedRoute>)} />
 
         <Route path="/create-item" element={page(<ProtectedRoute roles={['auctioneer', 'superadmin']}><CreateItem /></ProtectedRoute>)} />
         <Route path="/update-item/:id" element={page(<ProtectedRoute><UpdateItem /></ProtectedRoute>)} />
@@ -76,7 +76,7 @@ const AnimatedRoutes = () => {
         <Route path="/my-auctions" element={page(<ProtectedRoute roles={['auctioneer', 'superadmin']}><ViewMyAuctions /></ProtectedRoute>)} />
         <Route path="/admin-dashboard" element={page(<ProtectedRoute roles={['superadmin']}><AdminDashboard /></ProtectedRoute>)} />
 
-        <Route path="*" element={page(<NotFound />)} />
+        <Route path="*" element={page(<ProtectedRoute guestTo="/"><NotFound /></ProtectedRoute>)} />
       </Routes>
     </AnimatePresence>
   );

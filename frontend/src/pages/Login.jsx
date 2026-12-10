@@ -4,6 +4,7 @@ import { Loader2, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import AuthShell from '../components/AuthShell';
+import { returnPath } from '../lib/returnTo';
 
 const Login = () => {
   const { login, user } = useAuth();
@@ -17,7 +18,8 @@ const Login = () => {
   const [error, setError] = useState('');
 
   // Signed-in users never see this page.
-  const destination = location.state?.from?.pathname || '/';
+  const destination = returnPath(location);
+  const gated = Boolean(location.state?.from);
   useEffect(() => {
     if (user) navigate(destination, { replace: true });
   }, [user, destination, navigate]);
@@ -50,8 +52,8 @@ const Login = () => {
     <AuthShell
       id="login-page"
       title="Sign in"
-      subtitle="Bid, follow your lots and see when you're outbid."
-      footer={<>New to BidVerse? <Link to="/signup" className="link">Create an account</Link></>}
+      subtitle={gated ? 'Sign in or create a free account to continue. You\'ll go straight back to the page you opened.' : "Bid, follow your lots and see when you're outbid."}
+      footer={<>New to BidVerse? <Link to="/signup" state={location.state} className="link">Create an account</Link></>}
     >
       <form onSubmit={handleSubmit} className="space-y-5">
         <div>
