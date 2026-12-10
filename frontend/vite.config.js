@@ -7,11 +7,9 @@ export default defineConfig({
     chunkSizeWarningLimit: 650,
     rollupOptions: {
       output: {
-        // Heavy libs get their own long-cacheable chunks; three.js is also
-        // lazy-imported so it never blocks first paint.
+        // Heavy libs get their own long-cacheable chunks.
         manualChunks: {
-          three: ['three'],
-          motion: ['framer-motion', 'gsap', 'lenis'],
+          motion: ['framer-motion'],
           charts: ['recharts'],
           react: ['react', 'react-dom', 'react-router-dom'],
         },

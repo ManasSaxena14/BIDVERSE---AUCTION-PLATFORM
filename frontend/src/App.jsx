@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link, useLocation } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
-import { Home as HomeIcon } from 'lucide-react';
 import { AuthProvider } from './context/AuthContext';
 import { ItemProvider } from './context/ItemContext';
 import { BidProvider } from './context/BidContext';
@@ -13,10 +12,6 @@ import Footer from './components/Footer';
 import Toast from './components/Toast';
 import Chatbot from './components/Chatbot';
 import ProtectedRoute from './components/ProtectedRoute';
-import SmoothScroll from './components/fx/SmoothScroll';
-import ScrollProgress from './components/fx/ScrollProgress';
-import CustomCursor from './components/fx/CustomCursor';
-import Preloader from './components/fx/Preloader';
 import PageTransition from './components/fx/PageTransition';
 import { scrollToTarget, scrollToTop } from './lib/scroll';
 
@@ -38,15 +33,11 @@ import AdminDashboard from './pages/AdminDashboard';
 import HowItWorks from './pages/HowItWorks';
 
 const NotFound = () => (
-  <div className="min-h-screen flex items-center justify-center px-4 relative overflow-hidden">
-    <div className="absolute inset-0 bg-grid opacity-60" />
-    <div className="text-center relative z-10">
-      <h1 className="text-[9rem] sm:text-[13rem] leading-none font-black gradient-text-shine font-display">404</h1>
-      <p className="text-text-secondary text-lg mb-8 mt-6">This lot has been withdrawn — the page you're looking for doesn't exist.</p>
-      <Link to="/" className="btn-gold inline-flex">
-        <HomeIcon className="w-4 h-4" /> Back to the auction floor
-      </Link>
-    </div>
+  <div className="page wrap flex flex-col items-start justify-center">
+    <p className="kicker num">404</p>
+    <h1 className="display mt-3 text-5xl sm:text-6xl">This lot isn't here</h1>
+    <p className="mt-4 max-w-md text-bone-2">The page may have been withdrawn, or the link is wrong. The live auctions are still running.</p>
+    <Link to="/" className="btn btn-primary mt-8">See live auctions</Link>
   </div>
 );
 
@@ -59,7 +50,7 @@ const AnimatedRoutes = () => {
   // transition to settle, then glide to the target.
   useEffect(() => {
     if (!location.hash) return undefined;
-    const timer = setTimeout(() => scrollToTarget(location.hash), 900);
+    const timer = setTimeout(() => scrollToTarget(location.hash), 350);
     return () => clearTimeout(timer);
   }, [location.pathname, location.hash]);
 
@@ -99,14 +90,12 @@ function App() {
             <BidProvider>
               <ReviewProvider>
                 <ToastProvider>
-                  <div className="min-h-screen bg-bg-deep relative">
-                    <Preloader />
-                    <SmoothScroll />
-                    <ScrollProgress />
-                    <CustomCursor />
-                    <div className="ambient-glow" />
+                  <div className="relative min-h-screen bg-ink-950">
+                    <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[200] focus:rounded focus:bg-champagne focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-champagne-ink">Skip to content</a>
                     <Navbar />
+                    <main id="main-content">
                     <AnimatedRoutes />
+                    </main>
                     <Footer />
                     <Toast />
                     <Chatbot />

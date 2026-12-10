@@ -1,20 +1,16 @@
 import { useState, useEffect, useCallback } from 'react';
-import { motion } from 'framer-motion';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { adminService, commissionService } from '../services';
-import StatsCard from '../components/StatsCard';
 import PageHeader from '../components/PageHeader';
-import {
-  Users, Package, Gavel, DollarSign, TrendingUp, Activity,
-  Shield, Crown, BarChart3, UserCheck, UserX, Trash2, Receipt, CheckCircle2,
-  RefreshCw, Loader2
-} from 'lucide-react';
+import Tabs from '../components/ui/Tabs';
+import Avatar from '../components/ui/Avatar';
+import EmptyState from '../components/ui/EmptyState';
+import { UserCheck, UserX, Trash2, Check, RefreshCw, Receipt } from 'lucide-react';
+import { money, count } from '../lib/format';
 import { format } from 'date-fns';
-import {
-  AreaChart, Area, XAxis, YAxis, CartesianGrid,
-  Tooltip, ResponsiveContainer, PieChart, Pie, Cell
-} from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 
 const AdminDashboard = () => {
   const { user } = useAuth();
@@ -41,7 +37,7 @@ const AdminDashboard = () => {
       setUsers(usersRes.users || []);
       setSettlements({ commissions: commRes.commissions || [], summary: commRes.summary || null });
     } catch (err) {
-      addToast('Failed to load admin data', 'error');
+      addToast("Admin data didn't load. Try refreshing.", 'error');
     } finally {
       setLoading(false);
     }
@@ -62,7 +58,7 @@ const AdminDashboard = () => {
   };
 
   const handleDeleteUser = async (userId) => {
-    if (!window.confirm('Delete this user and all their data?')) return;
+    if (!window.confirm("Delete this user and all their data? This can't be undone.")) return;
     try {
       await adminService.deleteUser(userId);
       addToast('User deleted', 'success');
@@ -114,389 +110,314 @@ const AdminDashboard = () => {
     }
   };
 
-  // Chart Data
   const monthNames = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const trendData = (stats?.monthlyTrend || []).map(t => ({
+  const trendData = (stats?.monthlyTrend || []).map((t) => ({
     name: monthNames[t._id.month] || t._id.month,
     revenue: t.revenue,
     count: t.count,
   }));
-
-  const categoryData = (stats?.categoryBreakdown || []).map(c => ({
-    name: c._id || 'Other',
-    value: c.count,
-    totalValue: c.totalValue,
-  }));
-
-  const pieColors = ['#FACC15', '#8B5CF6', '#22C55E', '#06B6D4', '#EF4444', '#F97316', '#EC4899', '#6366F1'];
-
-  const CustomTooltip = ({ active, payload }) => {
-    if (!active || !payload?.length) return null;
-    return (
-      <div className="glass-card p-3 text-xs">
-        <p className="text-text-primary font-medium">${payload[0].value?.toLocaleString()}</p>
-      </div>
-    );
-  };
+  const categoryData = (stats?.categoryBreakdown || [])
+    .map((c) => ({ name: c._id || 'Other', value: c.count, totalValue: c.totalValue }))
+    .sort((a, b) => b.value - a.value);
+  const categoryMax = Math.max(1, ...categoryData.map((c) => c.value));
+  const pending = settlements.commissions.filter((c) => c.status === 'pending').length;
 
   const tabs = [
-    { id: 'overview', label: 'Overview', icon: BarChart3 },
-    { id: 'users', label: 'Users', icon: Users },
-    { id: 'settlements', label: 'Settlements', icon: Receipt },
-    { id: 'activity', label: 'Activity', icon: Activity },
+    { id: 'overview', label: 'Overview' },
+    { id: 'users', label: 'Users', count: users.length },
+    { id: 'settlements', label: 'Settlements', count: pending || undefined },
+    { id: 'activity', label: 'Activity' },
   ];
 
   if (loading) {
     return (
-      <div className="page-container flex items-center justify-center">
-        <Loader2 className="w-8 h-8 text-gold animate-spin" />
+      <div className="page wrap" aria-busy="true">
+        <div className="skeleton h-12 w-72" />
+        <div className="skeleton mt-10 h-11 w-96 max-w-full" />
+        <div className="mt-10 grid gap-px sm:grid-cols-4">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-28 rounded-none" />)}</div>
+        <div className="skeleton mt-8 h-72 w-full" />
       </div>
     );
   }
 
+  const statusChip = (status) => (
+    <span className={`chip ${status === 'paid' || status === 'active' ? 'chip-up' : status === 'cancelled' || status === 'inactive' ? 'chip-down' : 'chip-gold'}`}>
+      {status.charAt(0).toUpperCase() + status.slice(1)}
+    </span>
+  );
+
   return (
-    <div className="page-container" id="admin-dashboard-page">
-      <div className="section-container">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
-          <PageHeader
-            align="left"
-            icon={Shield}
-            eyebrow="Admin Panel"
-            title="Platform"
-            accent="Dashboard"
-            size="md"
-            flush
-          />
-          <button onClick={() => loadData()} className="btn-gold-outline">
-            <RefreshCw className="w-4 h-4" /> Refresh
-          </button>
-        </div>
+    <div className="page" id="admin-dashboard-page">
+      <div className="wrap">
+        <PageHeader
+          title="Admin"
+          description="Users, auctions, bids and settlements across the platform."
+          actions={<button onClick={() => loadData()} className="btn btn-secondary"><RefreshCw className="h-4 w-4" /> Refresh</button>}
+        />
 
-        {/* Tabs */}
-        <div className="flex gap-1 mb-8 glass-card p-1 w-fit">
-          {tabs.map(tab => {
-            const Icon = tab.icon;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`relative flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors duration-300 ${
-                  activeTab === tab.id ? 'text-gold' : 'text-text-secondary hover:text-text-primary'
-                }`}
-              >
-                {activeTab === tab.id && (
-                  <motion.span
-                    layoutId="admin-tab-pill"
-                    className="absolute inset-0 rounded-lg bg-gold-100 border border-gold/20"
-                    transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-                  />
-                )}
-                <Icon className="w-4 h-4 relative z-10" /> <span className="relative z-10">{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
+        <Tabs id="admin" tabs={tabs} value={activeTab} onChange={setActiveTab} className="mt-10" />
 
-        {/* Overview Tab */}
+        {/* ============ OVERVIEW ============ */}
         {activeTab === 'overview' && stats && (
-          <div className="space-y-8">
-            {/* Stats Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <StatsCard icon={Users} label="Total Users" value={stats.users?.total || 0} color="purple" delay={0} />
-              <StatsCard icon={Package} label="Total Auctions" value={stats.items?.total || 0} color="cyan" delay={100} />
-              <StatsCard icon={Gavel} label="Total Bids" value={stats.bids?.total || 0} color="green" delay={200} />
-              <StatsCard icon={DollarSign} label="Total Volume" value={stats.bids?.totalValue || 0} prefix="$" color="gold" delay={300} />
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Revenue Chart */}
-              {trendData.length > 0 && (
-                <div className="glass-card p-6">
-                  <h3 className="text-sm font-semibold text-text-secondary uppercase tracking-wider mb-4">Revenue Trend</h3>
-                  <ResponsiveContainer width="100%" height={250}>
-                    <AreaChart data={trendData}>
-                      <defs>
-                        <linearGradient id="adminGold" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#FACC15" stopOpacity={0.3} />
-                          <stop offset="95%" stopColor="#FACC15" stopOpacity={0} />
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" />
-                      <XAxis dataKey="name" tick={{ fill: '#94A3B8', fontSize: 11 }} />
-                      <YAxis tick={{ fill: '#94A3B8', fontSize: 11 }} />
-                      <Tooltip content={<CustomTooltip />} />
-                      <Area type="monotone" dataKey="revenue" stroke="#FACC15" fill="url(#adminGold)" strokeWidth={2} />
-                    </AreaChart>
-                  </ResponsiveContainer>
+          <div className="mt-10 space-y-14">
+            <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line lg:grid-cols-4">
+              {[
+                ['Users', count(stats.users?.total || 0)],
+                ['Auctions', count(stats.items?.total || 0)],
+                ['Bids', count(stats.bids?.total || 0)],
+                ['Bid volume', money(stats.bids?.totalValue || 0, { compact: true })],
+              ].map(([label, value]) => (
+                <div key={label} className="bg-ink-950 p-6">
+                  <dt className="stat-label">{label}</dt>
+                  <dd className="num mt-2 text-[30px] leading-none text-bone">{value}</dd>
                 </div>
-              )}
+              ))}
+            </dl>
 
-              {/* Category Breakdown */}
+            <div className="grid gap-14 lg:grid-cols-[1.5fr_1fr]">
+              <section aria-labelledby="trend-heading" className="min-w-0">
+                <h2 id="trend-heading" className="display text-3xl">Bid volume by month</h2>
+                {trendData.length > 0 ? (
+                  <div className="mt-6 h-[260px]">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={trendData} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
+                        <CartesianGrid vertical={false} />
+                        <XAxis dataKey="name" axisLine={false} tickLine={false} />
+                        <YAxis axisLine={false} tickLine={false} width={64} tickFormatter={(v) => money(v, { compact: true })} />
+                        <Tooltip
+                          cursor={{ fill: 'rgba(237,232,223,0.04)' }}
+                          content={({ active, payload }) =>
+                            active && payload?.length ? (
+                              <div className="popover px-3 py-2 text-xs">
+                                <p className="num text-bone">{money(payload[0].value)}</p>
+                                <p className="text-bone-3">{payload[0].payload.count} bids · {payload[0].payload.name}</p>
+                              </div>
+                            ) : null
+                          }
+                        />
+                        <Bar dataKey="revenue" fill="#C9A86A" fillOpacity={0.85} radius={[3, 3, 0, 0]} maxBarSize={44} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                ) : (
+                  <p className="mt-6 text-sm text-bone-3">No bids yet.</p>
+                )}
+              </section>
+
               {categoryData.length > 0 && (
-                <div className="glass-card p-6">
-                  <h3 className="text-sm font-semibold text-text-secondary uppercase tracking-wider mb-4">Category Breakdown</h3>
-                  <ResponsiveContainer width="100%" height={250}>
-                    <PieChart>
-                      <Pie data={categoryData} cx="50%" cy="50%" innerRadius={60} outerRadius={100} dataKey="value" paddingAngle={3}>
-                        {categoryData.map((_, i) => (
-                          <Cell key={i} fill={pieColors[i % pieColors.length]} opacity={0.8} />
-                        ))}
-                      </Pie>
-                      <Tooltip content={({ active, payload }) => {
-                        if (!active || !payload?.length) return null;
-                        return (
-                          <div className="glass-card p-3 text-xs">
-                            <p className="text-text-primary font-medium">{payload[0].name}</p>
-                            <p className="text-text-muted">{payload[0].value} items</p>
-                          </div>
-                        );
-                      }} />
-                    </PieChart>
-                  </ResponsiveContainer>
-                  <div className="flex flex-wrap gap-2 mt-4 justify-center">
-                    {categoryData.map((c, i) => (
-                      <span key={c.name} className="flex items-center gap-1 text-xs text-text-muted">
-                        <span className="w-2 h-2 rounded-full" style={{ background: pieColors[i % pieColors.length] }} />
-                        {c.name}
-                      </span>
+                <section aria-labelledby="cat-heading">
+                  <h2 id="cat-heading" className="display text-3xl">Auctions by category</h2>
+                  <ul className="mt-6 space-y-3.5">
+                    {categoryData.map((c) => (
+                      <li key={c.name}>
+                        <div className="flex items-baseline justify-between text-sm">
+                          <span className="text-bone-2">{c.name}</span>
+                          <span className="num text-bone">{c.value}<span className="ml-2 text-xs text-bone-3">{money(c.totalValue, { compact: true })}</span></span>
+                        </div>
+                        <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-line">
+                          <div className="h-full rounded-full bg-champagne/70" style={{ width: `${(c.value / categoryMax) * 100}%` }} />
+                        </div>
+                      </li>
                     ))}
-                  </div>
-                </div>
+                  </ul>
+                </section>
               )}
             </div>
 
-            {/* Top Bidders & Auctioneers */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="glass-card p-6">
-                <h3 className="text-sm font-semibold text-text-secondary uppercase tracking-wider mb-4 flex items-center gap-2">
-                  <Crown className="w-4 h-4 text-gold" /> Top Bidders
-                </h3>
-                {(stats.topBidders || []).map((b, i) => (
-                  <div key={b._id || i} className="flex items-center gap-3 p-3 rounded-xl hover:bg-white/3 transition-colors">
-                    <span className="text-xs font-bold text-text-muted w-5">#{i + 1}</span>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-text-primary truncate">{b.name}</p>
-                      <p className="text-[10px] text-text-dim">{b.totalBids} bids</p>
-                    </div>
-                    <span className="text-sm font-bold gradient-text-gold font-display">${b.totalAmount?.toLocaleString()}</span>
-                  </div>
-                ))}
-              </div>
-
-              <div className="glass-card p-6">
-                <h3 className="text-sm font-semibold text-text-secondary uppercase tracking-wider mb-4 flex items-center gap-2">
-                  <TrendingUp className="w-4 h-4 text-neon-green" /> Top Auctioneers
-                </h3>
-                {(stats.topAuctioneers || []).map((a, i) => (
-                  <div key={a._id || i} className="flex items-center gap-3 p-3 rounded-xl hover:bg-white/3 transition-colors">
-                    <span className="text-xs font-bold text-text-muted w-5">#{i + 1}</span>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-text-primary truncate">{a.name}</p>
-                      <p className="text-[10px] text-text-dim">{a.totalItems} items</p>
-                    </div>
-                    <span className="text-sm font-bold gradient-text-green font-display">${a.totalRevenue?.toLocaleString()}</span>
-                  </div>
-                ))}
-              </div>
+            <div className="grid gap-14 lg:grid-cols-2">
+              {[
+                { title: 'Top bidders', rows: (stats.topBidders || []).map((b) => ({ key: b._id, name: b.name, meta: `${b.totalBids} bids`, value: b.totalAmount })) },
+                { title: 'Top sellers', rows: (stats.topAuctioneers || []).map((a) => ({ key: a._id, name: a.name, meta: `${a.totalItems} lots`, value: a.totalRevenue })) },
+              ].map((list) => (
+                <section key={list.title}>
+                  <h2 className="display text-3xl">{list.title}</h2>
+                  {list.rows.length === 0 ? (
+                    <p className="mt-6 text-sm text-bone-3">Nobody yet.</p>
+                  ) : (
+                    <ol className="mt-6 divide-y divide-line border-y border-line">
+                      {list.rows.map((r, i) => (
+                        <li key={r.key || i} className="flex items-center gap-4 py-3">
+                          <span className="num w-6 text-sm text-bone-4">{String(i + 1).padStart(2, '0')}</span>
+                          <Avatar name={r.name} size="sm" />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm text-bone">{r.name}</p>
+                            <p className="num text-2xs text-bone-3">{r.meta}</p>
+                          </div>
+                          <span className="num text-sm text-champagne-hi">{money(r.value || 0, { compact: true })}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </section>
+              ))}
             </div>
           </div>
         )}
 
-        {/* Users Tab */}
+        {/* ============ USERS ============ */}
         {activeTab === 'users' && (
-          <div className="glass-card overflow-hidden">
-            <div className="p-4 border-b border-glass-border">
-              <p className="text-sm text-text-secondary">{users.length} users registered</p>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead>
-                  <tr className="border-b border-glass-border">
-                    <th className="text-left p-4 text-xs text-text-muted uppercase tracking-wider">User</th>
-                    <th className="text-left p-4 text-xs text-text-muted uppercase tracking-wider">Role</th>
-                    <th className="text-left p-4 text-xs text-text-muted uppercase tracking-wider">Status</th>
-                    <th className="text-left p-4 text-xs text-text-muted uppercase tracking-wider">Joined</th>
-                    <th className="text-right p-4 text-xs text-text-muted uppercase tracking-wider">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-glass-border">
-                  {users.map((u) => (
-                    <tr key={u._id} className="hover:bg-white/3 transition-colors">
-                      <td className="p-4">
+          <div className="mt-8 overflow-x-auto">
+            <table className="ledger min-w-[720px]">
+              <thead>
+                <tr>
+                  <th>User</th>
+                  <th>Role</th>
+                  <th>Status</th>
+                  <th>Joined</th>
+                  <th className="text-right"><span className="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {users.map((u) => {
+                  const self = u._id === user?.id;
+                  return (
+                    <tr key={u._id}>
+                      <td>
                         <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-lg bg-gradient-gold flex items-center justify-center">
-                            <span className="text-xs font-bold text-bg-deep">{u.name?.charAt(0).toUpperCase()}</span>
-                          </div>
-                          <div>
-                            <p className="text-sm font-medium text-text-primary">{u.name}</p>
-                            <p className="text-xs text-text-muted">{u.email}</p>
+                          <Avatar name={u.name} size="sm" />
+                          <div className="min-w-0">
+                            <p className="truncate text-bone">{u.name}{self && <span className="ml-2 text-xs text-bone-3">(you)</span>}</p>
+                            <p className="truncate text-xs text-bone-3">{u.email}</p>
                           </div>
                         </div>
                       </td>
-                      <td className="p-4">
-                        <select
-                          value={u.role}
-                          onChange={(e) => handleRoleChange(u._id, e.target.value)}
-                          className="glass-input py-1 px-2 text-xs w-32"
-                          disabled={u._id === user?.id}
-                        >
+                      <td>
+                        <label className="sr-only" htmlFor={`role-${u._id}`}>Role for {u.name}</label>
+                        <select id={`role-${u._id}`} value={u.role} onChange={(e) => handleRoleChange(u._id, e.target.value)} className="field h-8 w-36 text-xs" disabled={self}>
                           <option value="bidder">Bidder</option>
-                          <option value="auctioneer">Auctioneer</option>
-                          <option value="superadmin">Super Admin</option>
+                          <option value="auctioneer">Seller</option>
+                          <option value="superadmin">Administrator</option>
                         </select>
                       </td>
-                      <td className="p-4">
-                        <span className={u.status === 'active' ? 'badge-green' : 'badge-danger'}>
-                          {u.status}
-                        </span>
-                      </td>
-                      <td className="p-4 text-xs text-text-muted">
-                        {u.createdAt ? format(new Date(u.createdAt), 'MMM d, yyyy') : '-'}
-                      </td>
-                      <td className="p-4 text-right">
-                        {u._id !== user?.id && (
-                          <div className="flex items-center gap-2 justify-end">
+                      <td>{statusChip(u.status || 'active')}</td>
+                      <td className="num text-xs text-bone-3">{u.createdAt ? format(new Date(u.createdAt), 'd MMM yyyy') : '—'}</td>
+                      <td className="text-right">
+                        {!self && (
+                          <div className="flex items-center justify-end gap-0.5">
                             <button
                               onClick={() => handleToggleStatus(u._id)}
-                              className="p-2 rounded-lg hover:bg-white/5 transition-colors"
+                              className="btn btn-ghost btn-icon"
                               title={u.status === 'active' ? 'Deactivate' : 'Activate'}
+                              aria-label={`${u.status === 'active' ? 'Deactivate' : 'Activate'} ${u.name}`}
                             >
-                              {u.status === 'active' ? (
-                                <UserX className="w-4 h-4 text-text-muted" />
-                              ) : (
-                                <UserCheck className="w-4 h-4 text-neon-green" />
-                              )}
+                              {u.status === 'active' ? <UserX className="h-4 w-4" /> : <UserCheck className="h-4 w-4 text-up" />}
                             </button>
-                            <button
-                              onClick={() => handleDeleteUser(u._id)}
-                              className="p-2 rounded-lg hover:bg-red-500/10 transition-colors"
-                              title="Delete"
-                            >
-                              <Trash2 className="w-4 h-4 text-red-400" />
+                            <button onClick={() => handleDeleteUser(u._id)} className="btn btn-ghost btn-icon hover:!text-down" title="Delete user" aria-label={`Delete ${u.name}`}>
+                              <Trash2 className="h-4 w-4" />
                             </button>
                           </div>
                         )}
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
 
-        {/* Settlements Tab */}
+        {/* ============ SETTLEMENTS ============ */}
         {activeTab === 'settlements' && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <StatsCard icon={DollarSign} label="Total Sales" value={settlements.summary?.totalRevenue || 0} prefix="$" color="gold" />
-              <StatsCard icon={Receipt} label="Platform Commission" value={settlements.summary?.totalCommission || 0} prefix="$" color="green" delay={100} />
-              <StatsCard icon={TrendingUp} label="Seller Payouts" value={settlements.summary?.totalPayout || 0} prefix="$" color="purple" delay={200} />
-              <StatsCard icon={Activity} label="Pending Settlements" value={settlements.commissions.filter((c) => c.status === 'pending').length} color="cyan" delay={300} />
-            </div>
-
-            <div className="glass-card overflow-hidden">
-              <div className="p-4 border-b border-glass-border">
-                <p className="text-sm text-text-secondary">
-                  Settlements are created automatically when an auction with bids closes.
-                </p>
-              </div>
-              {settlements.commissions.length === 0 ? (
-                <div className="p-12 text-center text-sm text-text-muted">No settlements yet.</div>
-              ) : (
-                <div className="overflow-x-auto" data-lenis-prevent>
-                  <table className="w-full">
-                    <thead>
-                      <tr className="border-b border-glass-border">
-                        {['Auction', 'Seller', 'Winner', 'Final bid', 'Commission', 'Payout', 'Status', ''].map((h) => (
-                          <th key={h} className="text-left p-4 text-xs text-text-muted uppercase tracking-wider whitespace-nowrap">{h}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-glass-border">
-                      {settlements.commissions.map((c) => (
-                        <tr key={c._id} className="hover:bg-white/3 transition-colors">
-                          <td className="p-4 text-sm text-text-primary max-w-[14rem] truncate">{c.auctionItem?.title || 'Removed auction'}</td>
-                          <td className="p-4 text-sm text-text-secondary">{c.seller?.name || '-'}</td>
-                          <td className="p-4 text-sm text-text-secondary">{c.winner?.name || '-'}</td>
-                          <td className="p-4 text-sm font-bold text-text-primary font-display tabular-nums">${c.finalBidAmount?.toLocaleString()}</td>
-                          <td className="p-4 text-sm text-gold tabular-nums">${c.commissionAmount?.toLocaleString()} <span className="text-text-dim text-xs">({c.commissionRate}%)</span></td>
-                          <td className="p-4 text-sm text-neon-green tabular-nums">${c.sellerPayout?.toLocaleString()}</td>
-                          <td className="p-4">
-                            <span className={c.status === 'paid' ? 'badge-green' : c.status === 'cancelled' ? 'badge-danger' : 'badge-gold'}>{c.status}</span>
-                          </td>
-                          <td className="p-4 text-right whitespace-nowrap">
-                            {c.status === 'pending' && (
-                              <div className="flex items-center gap-2 justify-end">
-                                <button onClick={() => handleSettlement(c._id, 'paid')} className="btn-neon-green !px-3 !py-1.5 text-xs">
-                                  <CheckCircle2 className="w-3.5 h-3.5" /> Mark paid
-                                </button>
-                                <button onClick={() => handleSettlement(c._id, 'cancelled')} className="btn-ghost !px-3 !py-1.5 text-xs">Cancel</button>
-                              </div>
-                            )}
-                            {c.status === 'paid' && c.paidAt && (
-                              <span className="text-xs text-text-muted">{format(new Date(c.paidAt), 'MMM d, yyyy')}</span>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+          <div className="mt-10 space-y-10">
+            <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line lg:grid-cols-4">
+              {[
+                ['Total sales', money(settlements.summary?.totalRevenue || 0)],
+                ['Commission', money(settlements.summary?.totalCommission || 0)],
+                ['Seller payouts', money(settlements.summary?.totalPayout || 0)],
+                ['Pending', count(pending)],
+              ].map(([label, value]) => (
+                <div key={label} className="bg-ink-950 p-6">
+                  <dt className="stat-label">{label}</dt>
+                  <dd className="num mt-2 text-2xl leading-none text-bone">{value}</dd>
                 </div>
-              )}
-            </div>
+              ))}
+            </dl>
+
+            <p className="text-sm text-bone-3">A settlement is created when an auction with bids closes.</p>
+
+            {settlements.commissions.length === 0 ? (
+              <EmptyState icon={Receipt} title="No settlements yet" body="They appear here as auctions with bids close." />
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="ledger min-w-[880px]">
+                  <thead>
+                    <tr>
+                      <th>Auction</th>
+                      <th>Seller</th>
+                      <th>Winner</th>
+                      <th className="text-right">Final bid</th>
+                      <th className="text-right">Commission</th>
+                      <th className="text-right">Payout</th>
+                      <th>Status</th>
+                      <th className="text-right"><span className="sr-only">Actions</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {settlements.commissions.map((c) => (
+                      <tr key={c._id}>
+                        <td className="max-w-[14rem] truncate text-bone">{c.auctionItem?.title || 'Removed auction'}</td>
+                        <td className="text-bone-2">{c.seller?.name || '—'}</td>
+                        <td className="text-bone-2">{c.winner?.name || '—'}</td>
+                        <td className="num text-right text-bone">{money(c.finalBidAmount || 0)}</td>
+                        <td className="num text-right text-bone-2">{money(c.commissionAmount || 0)} <span className="text-xs text-bone-4">{c.commissionRate}%</span></td>
+                        <td className="num text-right text-champagne-hi">{money(c.sellerPayout || 0)}</td>
+                        <td>{statusChip(c.status)}</td>
+                        <td className="whitespace-nowrap text-right">
+                          {c.status === 'pending' && (
+                            <div className="flex items-center justify-end gap-1">
+                              <button onClick={() => handleSettlement(c._id, 'paid')} className="btn btn-secondary btn-sm"><Check className="h-3.5 w-3.5" /> Mark paid</button>
+                              <button onClick={() => handleSettlement(c._id, 'cancelled')} className="btn btn-ghost btn-sm">Cancel</button>
+                            </div>
+                          )}
+                          {c.status === 'paid' && c.paidAt && <span className="num text-xs text-bone-3">{format(new Date(c.paidAt), 'd MMM yyyy')}</span>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         )}
 
-        {/* Activity Tab */}
+        {/* ============ ACTIVITY ============ */}
         {activeTab === 'activity' && activities && (
-          <div className="space-y-6">
-            <div className="glass-card p-6">
-              <h3 className="text-sm font-semibold text-text-secondary uppercase tracking-wider mb-4">Recent Auctions</h3>
-              <div className="space-y-2">
+          <div className="mt-10 grid gap-14 lg:grid-cols-2">
+            <section>
+              <h2 className="display text-3xl">Recent auctions</h2>
+              <ul className="mt-6 divide-y divide-line border-y border-line">
                 {(activities.recentItems || []).map((item) => (
-                  <div key={item._id} className="flex items-center gap-4 p-3 rounded-xl hover:bg-white/3 transition-colors">
-                    <div className="w-8 h-8 rounded-lg bg-gold-100 flex items-center justify-center">
-                      <Package className="w-4 h-4 text-gold" />
+                  <li key={item._id} className="flex items-center gap-4 py-3">
+                    <div className="min-w-0 flex-1">
+                      <Link to={`/items/${item._id}`} className="block truncate text-sm text-bone hover:text-champagne-hi">{item.title}</Link>
+                      <p className="text-2xs text-bone-3">by {item.createdBy?.name || 'unknown'} · {item.status}</p>
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm text-text-primary truncate">{item.title}</p>
-                      <p className="text-[10px] text-text-dim">by {item.createdBy?.name || 'unknown'} · {item.status}</p>
-                    </div>
-                    <span className="text-sm font-bold gradient-text-gold font-display">${item.currentBid?.toLocaleString()}</span>
-                    <button onClick={() => handleForceDeleteItem(item._id)} className="p-2 rounded-lg hover:bg-red-500/10 transition-colors" title="Remove auction">
-                      <Trash2 className="w-4 h-4 text-red-400" />
+                    <span className="num text-sm text-champagne-hi">{money(item.currentBid || 0, { compact: true })}</span>
+                    <button onClick={() => handleForceDeleteItem(item._id)} className="btn btn-ghost btn-icon hover:!text-down" title="Remove auction" aria-label={`Remove ${item.title}`}>
+                      <Trash2 className="h-4 w-4" />
                     </button>
-                  </div>
+                  </li>
                 ))}
-              </div>
-            </div>
+              </ul>
+            </section>
 
-            <div className="glass-card p-6">
-              <h3 className="text-sm font-semibold text-text-secondary uppercase tracking-wider mb-4">Recent Bids</h3>
-              <div className="space-y-2">
+            <section>
+              <h2 className="display text-3xl">Recent bids</h2>
+              <ul className="mt-6 divide-y divide-line border-y border-line">
                 {(activities.recentBids || []).map((bid, i) => (
-                  <div key={bid._id || i} className="flex items-center gap-4 p-3 rounded-xl hover:bg-white/3 transition-colors">
-                    <div className="w-8 h-8 rounded-lg bg-neon-green-dim flex items-center justify-center">
-                      <Gavel className="w-4 h-4 text-neon-green" />
+                  <li key={bid._id || i} className="flex items-center gap-4 py-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm text-bone-2"><span className="text-bone">{bid.user?.name}</span> on {bid.item?.title}</p>
+                      <p className="num text-2xs text-bone-4">{bid.createdAt ? format(new Date(bid.createdAt), 'd MMM yyyy, HH:mm') : ''}</p>
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm text-text-primary truncate">
-                        <span className="font-medium">{bid.user?.name}</span> bid on <span className="text-gold">{bid.item?.title}</span>
-                      </p>
-                      <p className="text-[10px] text-text-dim">
-                        {bid.createdAt ? format(new Date(bid.createdAt), 'MMM d, yyyy h:mm a') : ''}
-                      </p>
-                    </div>
-                    <span className="text-sm font-bold gradient-text-gold font-display">${bid.amount?.toLocaleString()}</span>
-                    <button onClick={() => handleForceDeleteBid(bid._id)} className="p-2 rounded-lg hover:bg-red-500/10 transition-colors" title="Remove bid" aria-label="Remove bid">
-                      <Trash2 className="w-4 h-4 text-red-400" />
+                    <span className="num text-sm text-champagne-hi">{money(bid.amount || 0, { compact: true })}</span>
+                    <button onClick={() => handleForceDeleteBid(bid._id)} className="btn btn-ghost btn-icon hover:!text-down" title="Remove bid" aria-label="Remove bid">
+                      <Trash2 className="h-4 w-4" />
                     </button>
-                  </div>
+                  </li>
                 ))}
-              </div>
-            </div>
+              </ul>
+            </section>
           </div>
         )}
       </div>

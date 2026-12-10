@@ -1,29 +1,42 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
+import { ChevronLeft, Package } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
 import Pagination from '../components/Pagination';
-import { scrollToTarget } from '../lib/scroll';
+import ItemCard, { ItemCardSkeleton } from '../components/ItemCard';
+import EmptyState from '../components/ui/EmptyState';
 import { useItems } from '../context/ItemContext';
-import ItemCard from '../components/ItemCard';
-import { ArrowLeft, SlidersHorizontal, Package } from 'lucide-react';
+import { scrollToTarget } from '../lib/scroll';
+import { isLive, count } from '../lib/format';
+
+const PER_PAGE = 12;
 
 const CategoryItems = () => {
   const { categoryName } = useParams();
+  const name = decodeURIComponent(categoryName);
   const { items, fetchItems, loading } = useItems();
   const [sortBy, setSortBy] = useState('latest');
+  const [show, setShow] = useState('all');
   const [page, setPage] = useState(1);
-  const PER_PAGE = 12;
+  const [loadedOnce, setLoadedOnce] = useState(false);
 
   useEffect(() => {
-    fetchItems({ category: categoryName, limit: 100 }).catch(() => {});
+    setLoadedOnce(false);
+    fetchItems({ category: categoryName, limit: 100 }).catch(() => {}).finally(() => setLoadedOnce(true));
     setPage(1);
   }, [categoryName, fetchItems]);
 
-  const sortedItems = [...(items || [])].sort((a, b) => {
-    if (sortBy === 'price_asc') return (a.currentBid || 0) - (b.currentBid || 0);
-    if (sortBy === 'price_desc') return (b.currentBid || 0) - (a.currentBid || 0);
-    return new Date(b.createdAt) - new Date(a.createdAt);
-  });
+  const liveCount = (items || []).filter(isLive).length;
+  const sortedItems = useMemo(() => {
+    const list = (items || []).filter((i) => (show === 'live' ? isLive(i) : true));
+    return list.sort((a, b) => {
+      if (sortBy === 'price_asc') return (a.currentBid || 0) - (b.currentBid || 0);
+      if (sortBy === 'price_desc') return (b.currentBid || 0) - (a.currentBid || 0);
+      if (sortBy === 'ending') return (isLive(b) - isLive(a)) || new Date(a.endDate) - new Date(b.endDate);
+      return new Date(b.createdAt) - new Date(a.createdAt);
+    });
+  }, [items, sortBy, show]);
+
   const totalPages = Math.max(1, Math.ceil(sortedItems.length / PER_PAGE));
   const pageItems = sortedItems.slice((page - 1) * PER_PAGE, page * PER_PAGE);
   const changePage = (next) => {
@@ -31,71 +44,55 @@ const CategoryItems = () => {
     setPage(next);
     scrollToTarget('#category-items-page', 0);
   };
+  const busy = loading || !loadedOnce;
 
   return (
-    <div className="page-container" id="category-items-page">
-      <div className="section-container">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-12">
-          <div>
-            <Link to="/categories" className="btn-ghost text-sm mb-5 inline-flex -ml-4">
-              <ArrowLeft className="w-4 h-4" /> Categories
-            </Link>
-            <PageHeader
-              align="left"
-              tone="purple"
-              eyebrow={`${sortedItems.length} ${sortedItems.length === 1 ? 'item' : 'items'} found`}
-              title={decodeURIComponent(categoryName)}
-              size="md"
-              flush
-            />
-          </div>
-
-          <div className="flex items-center gap-2">
-            <SlidersHorizontal className="w-4 h-4 text-text-muted" />
-            <select
-              value={sortBy}
-              onChange={(e) => { setSortBy(e.target.value); setPage(1); }}
-              className="glass-input py-2 px-3 text-sm w-44"
-              id="sort-select"
-              aria-label="Sort items"
-            >
-              <option value="latest">Latest First</option>
-              <option value="price_asc">Price: Low → High</option>
-              <option value="price_desc">Price: High → Low</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Items Grid */}
-        {loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-            {[...Array(8)].map((_, i) => (
-              <div key={i} className="glass-card overflow-hidden">
-                <div className="h-48 shimmer" />
-                <div className="p-4 space-y-3">
-                  <div className="h-4 w-3/4 shimmer rounded" />
-                  <div className="h-6 w-1/2 shimmer rounded" />
-                </div>
+    <div className="page" id="category-items-page">
+      <div className="wrap">
+        <Link to="/categories" className="inline-flex items-center gap-1 text-[13px] text-bone-3 hover:text-bone">
+          <ChevronLeft className="h-3.5 w-3.5" /> Categories
+        </Link>
+        <PageHeader
+          className="mt-5"
+          title={name}
+          description={busy ? 'Loading lots…' : `${count((items || []).length)} lots, ${count(liveCount)} live now`}
+          actions={
+            <>
+              <div className="flex rounded border border-line-strong p-0.5" role="group" aria-label="Show">
+                {[['all', 'All'], ['live', 'Live only']].map(([v, l]) => (
+                  <button key={v} onClick={() => { setShow(v); setPage(1); }} aria-pressed={show === v} className={`btn btn-sm h-8 ${show === v ? 'bg-ink-800 text-bone' : 'text-bone-3 hover:text-bone'}`}>{l}</button>
+                ))}
               </div>
-            ))}
-          </div>
-        ) : sortedItems.length === 0 ? (
-          <div className="text-center py-20">
-            <Package className="w-12 h-12 text-text-muted mx-auto mb-4" />
-            <h3 className="text-lg font-semibold text-text-primary mb-2">No Items Found</h3>
-            <p className="text-sm text-text-muted mb-4">No items in this category yet</p>
-            <Link to="/categories" className="btn-gold-outline inline-flex">
-              Browse Categories
-            </Link>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-            {pageItems.map((item, i) => (
-              <ItemCard key={item._id} item={item} index={i} />
-            ))}
-          </div>
-        )}
-        {!loading && <Pagination id="category-items" page={page} totalPages={totalPages} onChange={changePage} className="mt-16" />}
+              <label className="sr-only" htmlFor="sort-select">Sort lots</label>
+              <select id="sort-select" value={sortBy} onChange={(e) => { setSortBy(e.target.value); setPage(1); }} className="field h-9 w-48 text-[13px]">
+                <option value="latest">Newest first</option>
+                <option value="ending">Closing soonest</option>
+                <option value="price_desc">Price, high to low</option>
+                <option value="price_asc">Price, low to high</option>
+              </select>
+            </>
+          }
+        />
+
+        <div className="mt-12">
+          {busy ? (
+            <div className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {Array.from({ length: 8 }, (_, i) => <ItemCardSkeleton key={i} />)}
+            </div>
+          ) : sortedItems.length === 0 ? (
+            <EmptyState
+              icon={Package}
+              title={show === 'live' ? `Nothing live in ${name}` : `No lots in ${name} yet`}
+              body={show === 'live' ? 'Every lot in this category has closed. Show all lots to see results.' : 'Lots appear here as soon as a seller lists one.'}
+              action={show === 'live' ? <button onClick={() => setShow('all')} className="btn btn-secondary">Show all lots</button> : <Link to="/categories" className="btn btn-secondary">Other categories</Link>}
+            />
+          ) : (
+            <div className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {pageItems.map((item, i) => <ItemCard key={item._id} item={item} priority={i < 4} />)}
+            </div>
+          )}
+        </div>
+        {!busy && <Pagination page={page} totalPages={totalPages} onChange={changePage} className="mt-14" />}
       </div>
     </div>
   );

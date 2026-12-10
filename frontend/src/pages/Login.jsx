@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
+import { Loader2, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import AuthShell from '../components/AuthShell';
-import { Mail, Lock, LogIn, Loader2, Eye, EyeOff, Gavel } from 'lucide-react';
 
 const Login = () => {
   const { login, user } = useAuth();
@@ -14,31 +14,33 @@ const Login = () => {
   const [formData, setFormData] = useState({ email: '', password: '' });
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState('');
 
-  // Signed-in users never see this page: covers a successful login (even if
-  // it lands mid route-transition) and visiting /login while already signed in.
+  // Signed-in users never see this page.
   const destination = location.state?.from?.pathname || '/';
   useEffect(() => {
     if (user) navigate(destination, { replace: true });
   }, [user, destination, navigate]);
 
   useEffect(() => {
-    if (searchParams.get('expired')) addToast('Your session has expired. Please sign in again.', 'warning');
+    if (searchParams.get('expired')) addToast('Your session expired. Sign in again.', 'warning');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
+    setError('');
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
+    setError('');
     try {
       await login(formData);
-      addToast('Welcome back to BidVerse!', 'success');
+      addToast('Signed in', 'success');
     } catch (err) {
-      addToast(err.response?.data?.message || 'Login failed', 'error');
+      setError(err.response?.data?.message || "That didn't work. Check your email and password.");
     } finally {
       setLoading(false);
     }
@@ -47,78 +49,42 @@ const Login = () => {
   return (
     <AuthShell
       id="login-page"
-      icon={Gavel}
-      title="Welcome Back"
-      subtitle="Sign in to your BidVerse account"
-      footer={
-        <>
-          Don&apos;t have an account?{' '}
-          <Link to="/signup" className="text-gold font-medium hover:underline">
-            Create one
-          </Link>
-        </>
-      }
+      title="Sign in"
+      subtitle="Bid, follow your lots and see when you're outbid."
+      footer={<>New to BidVerse? <Link to="/signup" className="link">Create an account</Link></>}
     >
-      <form onSubmit={handleSubmit} className="space-y-5 stagger-in">
-        {/* Email */}
+      <form onSubmit={handleSubmit} className="space-y-5">
         <div>
-          <label className="block text-sm text-text-secondary mb-2" htmlFor="login-email">Email</label>
-          <div className="relative">
-            <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted" />
-            <input
-              type="email"
-              id="login-email"
-              name="email"
-              value={formData.email}
-              onChange={handleChange}
-              placeholder="Enter your email"
-              required
-              className="glass-input pl-11"
-            />
-          </div>
+          <label className="label" htmlFor="login-email">Email</label>
+          <input type="email" spellCheck={false} id="login-email" name="email" autoComplete="email" value={formData.email} onChange={handleChange} placeholder="name@example.com" required className="field" />
         </div>
 
-        {/* Password */}
         <div>
-          <label className="block text-sm text-text-secondary mb-2" htmlFor="login-password">Password</label>
+          <label className="label" htmlFor="login-password">Password</label>
           <div className="relative">
-            <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted" />
             <input
               type={showPassword ? 'text' : 'password'}
               id="login-password"
               name="password"
+              autoComplete="current-password"
               value={formData.password}
               onChange={handleChange}
-              placeholder="Enter your password"
               required
               minLength={6}
-              className="glass-input pl-11 pr-11"
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? 'login-error' : undefined}
+              className="field pr-11"
             />
-            <button
-              type="button"
-              onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary transition-colors"
-            >
-              {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            <button type="button" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? 'Hide password' : 'Show password'} className="btn btn-ghost absolute right-1 top-1/2 h-9 w-9 -translate-y-1/2 px-0">
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
         </div>
 
-        {/* Submit */}
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full btn-gold py-3.5 text-base"
-          id="login-submit-btn"
-        >
-          {loading ? (
-            <Loader2 className="w-5 h-5 animate-spin" />
-          ) : (
-            <>
-              <LogIn className="w-5 h-5" />
-              Sign In
-            </>
-          )}
+        {error && <p id="login-error" role="alert" className="text-sm text-down">{error}</p>}
+
+        <button type="submit" disabled={loading} className="btn btn-primary btn-lg w-full" id="login-submit-btn">
+          {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Sign in'}
         </button>
       </form>
     </AuthShell>

@@ -1,19 +1,20 @@
-import { motion } from 'framer-motion';
-import { EASE_OUT_EXPO } from '../../lib/env';
+import { motion, useReducedMotion } from 'framer-motion';
 
 /**
- * Route-level enter/exit. Deliberately uses only opacity + translateY: both
- * resolve to "none" at rest, so `position: fixed` descendants (modals, toasts)
- * are never trapped in a transformed/filtered containing block.
+ * Route enter/exit: a short fade with a 6px rise. Opacity + transform only,
+ * both resolving to "none" at rest so fixed descendants are never trapped.
  */
-const PageTransition = ({ children }) => (
-  <motion.div
-    initial={{ opacity: 0, y: 24 }}
-    animate={{ opacity: 1, y: 0, transition: { duration: 0.6, ease: EASE_OUT_EXPO } }}
-    exit={{ opacity: 0, y: -12, transition: { duration: 0.25, ease: 'easeIn' } }}
-  >
-    {children}
-  </motion.div>
-);
+const PageTransition = ({ children }) => {
+  const reduce = useReducedMotion();
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: reduce ? 0 : 6 }}
+      animate={{ opacity: 1, y: 0, transition: { duration: 0.28, ease: [0.23, 1, 0.32, 1] } }}
+      exit={{ opacity: 0, transition: { duration: 0.14, ease: 'linear' } }}
+    >
+      {children}
+    </motion.div>
+  );
+};
 
 export default PageTransition;

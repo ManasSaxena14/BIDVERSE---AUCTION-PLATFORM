@@ -12,41 +12,33 @@ class ErrorBoundary extends Component {
 
   componentDidCatch(error, errorInfo) {
     console.error('ErrorBoundary caught an error:', error, errorInfo);
-    
-    // Don't show error boundary for HMR-related context errors
+    // Context errors during hot reload are transient; recover on their own.
     if (error.message?.includes('must be used within')) {
-      console.warn('HMR Context error detected - this is normal during development');
-      // Reset state to allow retry
-      setTimeout(() => {
-        this.setState({ hasError: false, error: null });
-      }, 100);
-      return;
+      setTimeout(() => this.setState({ hasError: false, error: null }), 100);
     }
   }
 
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center bg-bg-deep p-8">
-          <div className="glass-card p-8 max-w-md text-center">
-            <h2 className="text-2xl font-bold text-text-primary mb-4">Something went wrong</h2>
-            <p className="text-text-secondary mb-6">
-              {this.state.error?.message || 'An unexpected error occurred'}
-            </p>
+        <div className="flex min-h-screen items-center justify-center bg-ink-950 p-8">
+          <div className="max-w-md text-center">
+            <p className="kicker">Something broke</p>
+            <h1 className="display mt-3 text-4xl">This page didn't load</h1>
+            <p className="mt-3 text-sm text-bone-2">{this.state.error?.message || 'An unexpected error stopped the page.'} Reloading usually fixes it.</p>
             <button
               onClick={() => {
                 this.setState({ hasError: false, error: null });
                 window.location.reload();
               }}
-              className="btn-gold"
+              className="btn btn-primary mt-8"
             >
-              Reload Page
+              Reload page
             </button>
           </div>
         </div>
       );
     }
-
     return this.props.children;
   }
 }
