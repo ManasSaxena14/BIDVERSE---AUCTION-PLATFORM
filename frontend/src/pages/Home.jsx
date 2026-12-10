@@ -3,11 +3,16 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Search, X, Gavel, ArrowRight, RefreshCw } from 'lucide-react';
 import { useItems } from '../context/ItemContext';
 import { useAuth } from '../context/AuthContext';
-import ItemCard, { ItemCardSkeleton } from '../components/ItemCard';
+import LotGrid, { ViewToggle } from '../components/LotGrid';
+import { motion } from 'framer-motion';
 import LiveTicker from '../components/LiveTicker';
+import GalleryStrip from '../components/GalleryStrip';
 import Pagination from '../components/Pagination';
 import SafeImage from '../components/SafeImage';
-import AuctionTimer from '../components/AuctionTimer';
+import HeroShowcase from '../components/HeroShowcase';
+import CountIn from '../components/fx/CountIn';
+import { Reveal, Stagger, StaggerItem } from '../components/fx/Reveal';
+import { trackPointer } from '../lib/spotlight';
 import EmptyState from '../components/ui/EmptyState';
 import { categoryMeta } from '../lib/categories';
 import { scrollToTarget } from '../lib/scroll';
@@ -30,6 +35,22 @@ const Home = () => {
   const search = searchParams.get('search');
   const [currentPage, setCurrentPage] = useState(1);
   const [categoryFilter, setCategoryFilter] = useState('All');
+  const [sortBy, setSortBy] = useState('closing');
+  const [view, setView] = useState(() => {
+    try {
+      return localStorage.getItem('bidverse:view') === 'list' ? 'list' : 'grid';
+    } catch {
+      return 'grid';
+    }
+  });
+  const changeView = (v) => {
+    setView(v);
+    try {
+      localStorage.setItem('bidverse:view', v);
+    } catch {
+      /* storage unavailable: the choice lasts for this visit */
+    }
+  };
   const [loadedOnce, setLoadedOnce] = useState(false);
 
   const load = () =>
@@ -57,17 +78,16 @@ const Home = () => {
     const counts = activeItems.reduce((acc, i) => ({ ...acc, [i.category]: (acc[i.category] || 0) + 1 }), {});
     return Object.entries(counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   }, [activeItems]);
-  const visibleItems = useMemo(
-    () => (categoryFilter === 'All' ? activeItems : activeItems.filter((i) => i.category === categoryFilter)),
-    [activeItems, categoryFilter],
-  );
+  const visibleItems = useMemo(() => {
+    const list = categoryFilter === 'All' ? [...activeItems] : activeItems.filter((i) => i.category === categoryFilter);
+    if (sortBy === 'price') list.sort((a, b) => priceOf(b) - priceOf(a));
+    else if (sortBy === 'bids') list.sort((a, b) => bidCountOf(b) - bidCountOf(a));
+    else if (sortBy === 'new') list.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    return list;
+  }, [activeItems, categoryFilter, sortBy]);
   const totalPages = Math.max(1, Math.ceil(visibleItems.length / ITEMS_PER_PAGE));
   const pageItems = visibleItems.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE);
 
-  const featured = useMemo(
-    () => [...activeItems].filter((i) => i.image).sort((a, b) => priceOf(b) - priceOf(a))[0],
-    [activeItems],
-  );
   const closingSoon = activeItems.slice(0, 5);
   const mostValuable = useMemo(() => [...activeItems].sort((a, b) => priceOf(b) - priceOf(a)).slice(0, 5), [activeItems]);
 
@@ -97,130 +117,134 @@ const Home = () => {
   return (
     <div>
       {/* ============ HERO ============ */}
-      <section className="wrap grid items-center gap-12 pb-16 pt-[calc(var(--nav-h)+40px)] lg:grid-cols-[1fr_1.08fr] lg:gap-16 lg:pb-20 lg:pt-[calc(var(--nav-h)+56px)]" id="hero-section">
-        <div>
-          <p {...rise(0)} className={`${rise(0).className} kicker flex items-center gap-2 !text-live`}>
-            <span className="dot-live" aria-hidden="true" />
-            {initialLoading ? 'Checking the floor…' : `${count(stats.live)} ${stats.live === 1 ? 'lot' : 'lots'} live now`}
-          </p>
-          <h1 {...rise(60)} className={`${rise(60).className} display mt-5 text-[56px] sm:text-[76px] xl:text-[88px]`}>
-            Rare things,
-            <br />
-            fairly won.
-          </h1>
-          <p {...rise(120)} className={`${rise(120).className} mt-6 max-w-md text-base leading-relaxed text-bone-2 sm:text-[17px]`}>
-            Watches, jewelry, art, collectibles and property, sold lot by lot. Every bid is public, and every lot closes on time.
-          </p>
-          <div {...rise(180)} className={`${rise(180).className} mt-9 flex flex-wrap gap-3`}>
-            {user ? (
-              <a href="#live-auctions" onClick={(e) => { e.preventDefault(); scrollToTarget('#live-auctions'); }} className="btn btn-primary btn-lg">
-                Browse live lots
-              </a>
-            ) : (
-              <Link to="/signup" className="btn btn-primary btn-lg">Start bidding</Link>
-            )}
-            <Link to="/how-it-works" className="btn btn-secondary btn-lg">How bidding works</Link>
+      <section className="grain relative overflow-hidden" id="hero-section">
+        <div className="aurora" aria-hidden="true">
+          <span className="left-[-10%] top-[-20%] h-[520px] w-[520px] bg-champagne/25" />
+          <span className="right-[-8%] top-[10%] h-[460px] w-[460px] bg-live/15 [animation-delay:-8s]" />
+          <span className="bottom-[-30%] left-[30%] h-[420px] w-[620px] bg-champagne-lo/20 [animation-delay:-14s]" />
+        </div>
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(237,232,223,0.035)_1px,transparent_1px),linear-gradient(90deg,rgba(237,232,223,0.035)_1px,transparent_1px)] bg-[size:72px_72px] [mask-image:radial-gradient(ellipse_at_30%_40%,#000_20%,transparent_70%)]" />
+
+        <div className="wrap relative grid items-center gap-12 pb-16 pt-[calc(var(--nav-h)+40px)] lg:grid-cols-[1fr_1.08fr] lg:gap-16 lg:pb-24 lg:pt-[calc(var(--nav-h)+64px)]">
+          <div>
+            <p {...rise(0)} className={`${rise(0).className} inline-flex items-center gap-2.5 rounded-full border border-live/30 bg-live/10 px-3.5 py-1.5 text-[13px] font-medium text-live`}>
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping-soft rounded-full bg-live" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-live" />
+              </span>
+              {initialLoading ? 'Checking the floor…' : `${count(stats.live)} ${stats.live === 1 ? 'lot' : 'lots'} live now`}
+            </p>
+            <h1 className="display mt-6 text-[58px] sm:text-[80px] xl:text-[96px]">
+              <span className="line-mask"><span style={{ animationDelay: '80ms' }}>Rare things,</span></span>
+              <span className="line-mask"><span className="text-gold" style={{ animationDelay: '220ms' }}>fairly won.</span></span>
+            </h1>
+            <p {...rise(380)} className={`${rise(380).className} mt-6 max-w-md text-base leading-relaxed text-bone-2 sm:text-[17px]`}>
+              Watches, jewelry, art, collectibles and property, sold lot by lot. Every bid is public, and every lot closes on time.
+            </p>
+            <div {...rise(480)} className={`${rise(480).className} mt-9 flex flex-wrap gap-3`}>
+              {user ? (
+                <a href="#live-auctions" onClick={(e) => { e.preventDefault(); scrollToTarget('#live-auctions'); }} className="btn btn-primary btn-lg">
+                  Browse live lots
+                </a>
+              ) : (
+                <Link to="/signup" className="btn btn-primary btn-lg">Start bidding</Link>
+              )}
+              <Link to="/how-it-works" className="btn btn-secondary btn-lg">How bidding works</Link>
+            </div>
+
+            <dl {...rise(580)} className={`${rise(580).className} mt-12 grid max-w-md grid-cols-3 border-t border-line pt-6`}>
+              {[
+                { label: 'Lots live', value: stats.live, fmt: (n) => count(Math.round(n)) },
+                { label: 'Bids placed', value: stats.bids, fmt: (n) => count(Math.round(n)) },
+                { label: 'On the floor', value: stats.value, fmt: (n) => money(n, { compact: true }) },
+              ].map((s) => (
+                <div key={s.label}>
+                  <dt className="stat-label">{s.label}</dt>
+                  <dd className="num mt-1.5 text-2xl text-bone">
+                    {initialLoading ? <span className="skeleton inline-block h-6 w-14 align-middle" /> : <CountIn value={s.value} format={s.fmt} />}
+                  </dd>
+                </div>
+              ))}
+            </dl>
           </div>
 
-          <dl {...rise(240)} className={`${rise(240).className} mt-12 grid max-w-md grid-cols-3 border-t border-line pt-6`}>
-            {[
-              { label: 'Lots live', value: count(stats.live) },
-              { label: 'Bids placed', value: count(stats.bids) },
-              { label: 'On the floor', value: money(stats.value, { compact: true }) },
-            ].map((s) => (
-              <div key={s.label}>
-                <dt className="stat-label">{s.label}</dt>
-                <dd className="num mt-1.5 text-xl text-bone">{initialLoading ? <span className="skeleton inline-block h-6 w-14 align-middle" /> : s.value}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-
-        {/* Featured lot: the most valuable lot live right now */}
-        <div {...rise(120)} className={`${rise(120).className} relative`}>
-          {initialLoading ? (
-            <div className="skeleton aspect-[5/4] w-full rounded-xl" />
-          ) : featured ? (
-            <Link to={`/items/${featured._id}`} className="group relative block rounded-xl" aria-label={`${featured.title}, current bid ${money(priceOf(featured))}`}>
-              <div className="media aspect-[5/4] rounded-xl">
-                <SafeImage src={featured.image} alt={featured.title} className="zoom" loading="eager" fetchpriority="high" />
-              </div>
-              <div className="absolute inset-x-3 bottom-3 rounded-lg border border-line-strong bg-ink-950/85 p-4 backdrop-blur-md sm:inset-x-5 sm:bottom-5 sm:p-5">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm text-bone-2">{featured.title}</p>
-                    <p className="price mt-1 text-[26px] leading-none sm:text-3xl">{money(priceOf(featured))}</p>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <p className="stat-label">Closes in</p>
-                    <AuctionTimer endDate={featured.endDate} className="mt-1 block" />
-                  </div>
-                </div>
-                <div className="mt-4 flex items-center justify-between border-t border-line pt-3 text-xs text-bone-3">
-                  <span className="num">{bidCountOf(featured)} bids · {featured.category}</span>
-                  <span className="flex items-center gap-1.5 font-semibold text-champagne-hi">
-                    View lot <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
-                  </span>
-                </div>
-              </div>
-            </Link>
-          ) : (
-            <div className="flex aspect-[5/4] items-center justify-center rounded-xl border border-dashed border-line-strong">
-              <p className="text-sm text-bone-3">No lots are live right now.</p>
-            </div>
-          )}
+          <div {...rise(200)} className={`${rise(200).className} relative`}>
+            <HeroShowcase items={[...activeItems].sort((a, b) => priceOf(b) - priceOf(a))} loading={initialLoading} />
+          </div>
         </div>
       </section>
 
       {!search && <LiveTicker items={activeItems.slice(0, 14)} />}
 
       {/* ============ LIVE AUCTIONS ============ */}
-      <section className="wrap scroll-mt-24 py-20 lg:py-24" id="live-auctions">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <section className="scroll-mt-24 py-20 lg:py-28" id="live-auctions">
+        <Reveal className="wrap flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <h2 className="display text-4xl sm:text-5xl">{search ? 'Search results' : 'Live auctions'}</h2>
-            <p className="mt-2 text-sm text-bone-3">
-              {initialLoading ? 'Loading lots…' : `${count(visibleItems.length)} ${visibleItems.length === 1 ? 'lot' : 'lots'}, closing soonest first`}
+            <p className="flex items-center gap-3 text-[13px] text-champagne">
+              <span className="h-px w-8 bg-champagne/60" aria-hidden="true" />
+              {search ? 'Your search' : 'The catalogue'}
+            </p>
+            <h2 className="display mt-4 text-5xl sm:text-7xl">{search ? 'Search results' : 'Live auctions'}</h2>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            {search && (
+              <div className="flex items-center gap-2 rounded-full border border-line-strong bg-ink-900 py-1.5 pl-4 pr-1.5 text-sm">
+                <Search className="h-4 w-4 text-bone-3" />
+                <span className="max-w-[16rem] truncate text-bone">“{search}”</span>
+                <button onClick={() => setSearchParams({})} aria-label="Clear search" className="btn btn-ghost h-7 w-7 rounded-full px-0">
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+            <p className="flex items-center gap-2.5 rounded-full border border-line px-4 py-2 text-sm text-bone-2">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping-soft rounded-full bg-live" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-live" />
+              </span>
+              {initialLoading ? 'Loading lots…' : <><span className="num text-bone">{count(visibleItems.length)}</span> {visibleItems.length === 1 ? 'lot' : 'lots'} open for bidding</>}
             </p>
           </div>
-          {search && (
-            <div className="flex items-center gap-2 rounded border border-line-strong bg-ink-900 py-1.5 pl-3 pr-1.5 text-sm">
-              <Search className="h-4 w-4 text-bone-3" />
-              <span className="max-w-[16rem] truncate text-bone">“{search}”</span>
-              <button onClick={() => setSearchParams({})} aria-label="Clear search" className="btn btn-ghost h-7 w-7 px-0">
-                <X className="h-3.5 w-3.5" />
-              </button>
+        </Reveal>
+
+        {/* Toolbar: sticks under the navigation while you browse */}
+        <div className="sticky top-16 z-30 mt-10 border-y border-line bg-ink-950/85 backdrop-blur-xl">
+          <div className="wrap flex items-center gap-4 py-3">
+            <div className="no-scrollbar -ml-1 flex min-w-0 flex-1 gap-1 overflow-x-auto pl-1" role="group" aria-label="Filter by category">
+              {[['All', activeItems.length], ...liveCategories].map(([cat, n]) => {
+                const active = categoryFilter === cat;
+                return (
+                  <button
+                    key={cat}
+                    onClick={() => selectCategory(cat)}
+                    aria-pressed={active}
+                    className={`relative flex h-9 shrink-0 items-center gap-2 rounded-full px-4 text-[13px] font-medium transition-colors ${active ? 'text-champagne-ink' : 'text-bone-2 hover:text-bone'}`}
+                  >
+                    {active && <motion.span layoutId="cat-pill" className="absolute inset-0 rounded-full bg-champagne" transition={{ type: 'spring', duration: 0.45, bounce: 0.15 }} />}
+                    <span className="relative">{cat}</span>
+                    <span className={`num relative text-xs ${active ? 'text-champagne-ink/70' : 'text-bone-4'}`}>{n}</span>
+                  </button>
+                );
+              })}
             </div>
-          )}
+            <label className="sr-only" htmlFor="home-sort">Sort lots</label>
+            <select id="home-sort" value={sortBy} onChange={(e) => { setSortBy(e.target.value); setCurrentPage(1); }} className="field hidden h-9 w-44 shrink-0 rounded-full text-[13px] md:block">
+              <option value="closing">Closing soonest</option>
+              <option value="price">Highest bid</option>
+              <option value="bids">Most bids</option>
+              <option value="new">Newest</option>
+            </select>
+            <ViewToggle value={view} onChange={changeView} />
+          </div>
         </div>
 
-        {liveCategories.length > 1 && (
-          <div className="no-scrollbar -mx-5 mt-8 flex gap-2 overflow-x-auto px-5 sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Filter by category">
-            {[['All', activeItems.length], ...liveCategories].map(([cat, n]) => {
-              const active = categoryFilter === cat;
-              return (
-                <button
-                  key={cat}
-                  onClick={() => selectCategory(cat)}
-                  aria-pressed={active}
-                  className={`btn btn-sm shrink-0 gap-2 border font-medium ${
-                    active ? 'border-champagne/50 bg-champagne-wash text-champagne-hi' : 'border-line-strong text-bone-2 hover:border-bone/25 hover:text-bone'
-                  }`}
-                >
-                  {cat}
-                  <span className={`num text-xs ${active ? 'text-champagne' : 'text-bone-4'}`}>{n}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        <div className="mt-10">
-          {initialLoading ? (
-            <div className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {Array.from({ length: 8 }, (_, i) => <ItemCardSkeleton key={i} />)}
-            </div>
-          ) : error && !activeItems.length ? (
+        <div className="wrap mt-10">
+          <select aria-label="Sort lots" value={sortBy} onChange={(e) => { setSortBy(e.target.value); setCurrentPage(1); }} className="field mb-6 h-10 rounded-full text-[13px] md:hidden">
+            <option value="closing">Closing soonest</option>
+            <option value="price">Highest bid</option>
+            <option value="bids">Most bids</option>
+            <option value="new">Newest</option>
+          </select>
+          {error && !activeItems.length && !initialLoading ? (
             <EmptyState
               tone="error"
               icon={RefreshCw}
@@ -228,7 +252,7 @@ const Home = () => {
               body="The auction server didn't respond. Your connection may have dropped."
               action={<button onClick={load} className="btn btn-secondary">Try again</button>}
             />
-          ) : activeItems.length === 0 ? (
+          ) : !initialLoading && activeItems.length === 0 ? (
             <EmptyState
               icon={search ? Search : Gavel}
               title={search ? 'No live lots match' : 'The floor is quiet'}
@@ -237,12 +261,8 @@ const Home = () => {
             />
           ) : (
             <>
-              <div className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {pageItems.map((item, i) => (
-                  <ItemCard key={item._id} item={item} priority={i < 4} />
-                ))}
-              </div>
-              <Pagination page={currentPage} totalPages={totalPages} onChange={paginate} className="mt-14" />
+              <LotGrid items={pageItems} view={view} loading={initialLoading} animateKey={`${categoryFilter}-${currentPage}-${sortBy}`} />
+              {!initialLoading && <Pagination page={currentPage} totalPages={totalPages} onChange={paginate} className="mt-14" />}
             </>
           )}
         </div>
@@ -252,7 +272,7 @@ const Home = () => {
       {showBoards && (
         <section className="border-y border-line bg-ink-900" id="trending-section">
           <div className="wrap grid gap-12 py-20 lg:grid-cols-2 lg:gap-16">
-            <div className="min-w-0">
+            <Reveal className="min-w-0">
               <div className="flex items-baseline justify-between">
                 <h2 className="display text-3xl sm:text-4xl">Closing soon</h2>
                 <span className="kicker">Time left</span>
@@ -260,7 +280,7 @@ const Home = () => {
               <ol className="mt-6 divide-y divide-line border-y border-line">
                 {closingSoon.map((item) => (
                   <li key={item._id}>
-                    <Link to={`/items/${item._id}`} className="group flex items-center gap-4 py-3.5">
+                    <Link to={`/items/${item._id}`} className="group flex items-center gap-4 py-3.5 transition-[padding,background-color] duration-300 hover:bg-white/[0.025] hover:pl-2">
                       <div className="media h-12 w-12 shrink-0 rounded">
                         <SafeImage src={item.image} alt="" loading="lazy" />
                       </div>
@@ -273,9 +293,9 @@ const Home = () => {
                   </li>
                 ))}
               </ol>
-            </div>
+            </Reveal>
 
-            <div className="min-w-0">
+            <Reveal className="min-w-0" delay={0.12}>
               <div className="flex items-baseline justify-between">
                 <h2 className="display text-3xl sm:text-4xl">Highest bids</h2>
                 <span className="kicker">Current bid</span>
@@ -283,7 +303,7 @@ const Home = () => {
               <ol className="mt-6 divide-y divide-line border-y border-line">
                 {mostValuable.map((item, i) => (
                   <li key={item._id}>
-                    <Link to={`/items/${item._id}`} className="group flex items-center gap-4 py-3.5">
+                    <Link to={`/items/${item._id}`} className="group flex items-center gap-4 py-3.5 transition-[padding,background-color] duration-300 hover:bg-white/[0.025] hover:pl-2">
                       <span className="num w-6 text-sm text-bone-4">{String(i + 1).padStart(2, '0')}</span>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm text-bone transition-colors group-hover:text-champagne-hi">{item.title}</p>
@@ -294,32 +314,37 @@ const Home = () => {
                   </li>
                 ))}
               </ol>
-            </div>
+            </Reveal>
           </div>
         </section>
       )}
 
+      {!search && <GalleryStrip items={[...activeItems].sort((a, b) => priceOf(b) - priceOf(a))} />}
+
       {/* ============ CATEGORIES ============ */}
       {!search && liveCategories.length > 0 && (
         <section className="wrap py-20 lg:py-24" id="categories-preview">
-          <div className="flex items-end justify-between gap-6">
-            <h2 className="display text-3xl sm:text-4xl">Browse by category</h2>
+          <Reveal className="flex items-end justify-between gap-6">
+            <h2 className="display text-3xl sm:text-5xl">Browse by category</h2>
             <Link to="/categories" className="link hidden text-sm sm:inline">All categories</Link>
-          </div>
-          <ul className="mt-8 grid grid-cols-1 border-t border-line sm:grid-cols-2 lg:grid-cols-4">
+          </Reveal>
+          <Stagger as="ul" gap={0.05} className="mt-8 grid grid-cols-1 border-t border-line sm:grid-cols-2 lg:grid-cols-4">
             {liveCategories.map(([cat, n]) => {
               const Icon = categoryMeta(cat).icon;
               return (
-                <li key={cat} className="border-b border-line sm:[&:nth-child(odd)]:border-r lg:border-r lg:[&:nth-child(4n)]:border-r-0">
-                  <Link to={`/category/${encodeURIComponent(cat)}`} className="group flex h-20 items-center gap-4 px-1 transition-colors hover:bg-white/[0.02] sm:px-5">
-                    <Icon className="h-5 w-5 text-bone-3 transition-colors group-hover:text-champagne" strokeWidth={1.5} />
+                <StaggerItem as="li" y={16} key={cat} className="border-b border-line sm:[&:nth-child(odd)]:border-r lg:border-r lg:[&:nth-child(4n)]:border-r-0">
+                  <Link to={`/category/${encodeURIComponent(cat)}`} onMouseMove={trackPointer} className="spotlight group flex h-24 items-center gap-4 px-1 sm:px-5">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-full border border-line transition-all duration-500 group-hover:rotate-[-8deg] group-hover:scale-110 group-hover:border-champagne/50 group-hover:bg-champagne-wash">
+                      <Icon className="h-[18px] w-[18px] text-bone-3 transition-colors group-hover:text-champagne-hi" strokeWidth={1.5} />
+                    </span>
                     <span className="flex-1 text-[15px] text-bone">{cat}</span>
-                    <span className="num text-xs text-bone-3">{n} live</span>
+                    <span className="num text-xs text-bone-3 transition-colors group-hover:text-live">{n} live</span>
+                    <ArrowRight className="h-4 w-4 -translate-x-2 text-champagne opacity-0 transition-all duration-300 group-hover:translate-x-0 group-hover:opacity-100" />
                   </Link>
-                </li>
+                </StaggerItem>
               );
             })}
-          </ul>
+          </Stagger>
           <Link to="/categories" className="link mt-6 inline-block text-sm sm:hidden">All categories</Link>
         </section>
       )}
@@ -328,19 +353,21 @@ const Home = () => {
       {!search && (
         <section className="border-t border-line" id="how-it-works-preview">
           <div className="wrap grid gap-12 py-20 lg:grid-cols-[0.8fr_2fr] lg:py-24">
-            <div>
-              <h2 className="display text-3xl sm:text-4xl">How a sale runs</h2>
+            <Reveal>
+              <h2 className="display text-3xl sm:text-5xl">How a sale runs</h2>
               <Link to="/how-it-works" className="link mt-4 inline-block text-sm">Read the full guide</Link>
-            </div>
-            <ol className="grid gap-10 sm:grid-cols-3 sm:gap-8">
+            </Reveal>
+            <Stagger as="ol" gap={0.15} className="grid gap-10 sm:grid-cols-3 sm:gap-8">
               {steps.map((step, i) => (
-                <li key={step.title} className="border-t border-line-strong pt-5">
-                  <span className="num text-sm text-champagne">{String(i + 1).padStart(2, '0')}</span>
+                <StaggerItem as="li" key={step.title} className="group relative pt-5">
+                  <span aria-hidden="true" className="absolute inset-x-0 top-0 h-px bg-line-strong" />
+                  <span aria-hidden="true" className="absolute left-0 top-0 h-px w-0 bg-champagne transition-all duration-700 group-hover:w-full" />
+                  <span className="display text-5xl text-champagne/80">{String(i + 1).padStart(2, '0')}</span>
                   <h3 className="mt-3 text-base font-semibold text-bone">{step.title}</h3>
                   <p className="mt-2 text-sm leading-relaxed text-bone-2">{step.body}</p>
-                </li>
+                </StaggerItem>
               ))}
-            </ol>
+            </Stagger>
           </div>
         </section>
       )}
@@ -348,16 +375,22 @@ const Home = () => {
       {/* ============ GUEST CTA ============ */}
       {!user && !search && (
         <section className="wrap pb-24" id="cta-section">
-          <div className="flex flex-col items-start justify-between gap-8 rounded-xl border border-line bg-ink-900 p-8 sm:p-12 md:flex-row md:items-center">
-            <div>
-              <h2 className="display text-4xl sm:text-5xl">Place your first bid today</h2>
+          <Reveal className="glow-border relative overflow-hidden rounded-2xl">
+          <div className="grain relative flex flex-col items-start justify-between gap-8 overflow-hidden rounded-2xl p-8 sm:p-14 md:flex-row md:items-center">
+            <div className="aurora" aria-hidden="true">
+              <span className="-left-20 -top-32 h-80 w-80 bg-champagne/20" />
+              <span className="-bottom-40 right-0 h-80 w-96 bg-live/10 [animation-delay:-6s]" />
+            </div>
+            <div className="relative">
+              <h2 className="display text-4xl sm:text-6xl">Place your first bid today</h2>
               <p className="mt-3 max-w-md text-bone-2">An account is free. Bidders bid; sellers list lots and get paid when they close.</p>
             </div>
-            <div className="flex shrink-0 gap-3">
+            <div className="relative flex shrink-0 gap-3">
               <Link to="/signup" className="btn btn-primary btn-lg">Create an account</Link>
               <Link to="/login" className="btn btn-ghost btn-lg">Sign in</Link>
             </div>
           </div>
+          </Reveal>
         </section>
       )}
     </div>

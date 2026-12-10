@@ -1,3 +1,4 @@
+import { Reveal, Stagger, StaggerItem } from '../components/fx/Reveal';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import PageHeader from '../components/PageHeader';
@@ -22,17 +23,18 @@ const HowItWorks = () => {
       <div className="wrap">
         <PageHeader title="How BidVerse works" description="Four steps from sign-up to a settled sale. The rules are the same for every lot." />
 
-        <ol className="mt-16 border-t border-line">
+        <Stagger as="ol" gap={0.12} className="mt-16 border-t border-line">
           {steps.map((step, i) => (
-            <li key={step.title} className="grid gap-4 border-b border-line py-10 md:grid-cols-[120px_1fr_1.4fr] md:gap-10">
-              <span className="num text-sm text-champagne">{String(i + 1).padStart(2, '0')}</span>
+            <StaggerItem as="li" key={step.title} className="group relative grid gap-4 border-b border-line py-10 transition-colors duration-500 hover:bg-white/[0.02] md:grid-cols-[120px_1fr_1.4fr] md:gap-10">
+              <span aria-hidden="true" className="absolute bottom-[-1px] left-0 h-px w-0 bg-champagne transition-all duration-700 group-hover:w-full" />
+              <span className="display text-6xl text-champagne/70 transition-colors duration-500 group-hover:text-champagne-hi">{String(i + 1).padStart(2, '0')}</span>
               <h2 className="display text-[32px]">{step.title}</h2>
               <p className="max-w-[60ch] text-[15px] leading-relaxed text-bone-2">{step.body}</p>
-            </li>
+            </StaggerItem>
           ))}
-        </ol>
+        </Stagger>
 
-        <section className="mt-24 grid gap-10 md:grid-cols-[0.9fr_2fr]">
+        <Reveal as="section" className="mt-24 grid gap-10 md:grid-cols-[0.9fr_2fr]">
           <h2 className="display text-4xl">Two kinds of account</h2>
           <div className="grid gap-8 sm:grid-cols-2">
             {roles.map((r) => (
@@ -42,7 +44,7 @@ const HowItWorks = () => {
               </div>
             ))}
           </div>
-        </section>
+        </Reveal>
 
         <div className="mt-24 flex flex-wrap gap-3">
           <Link to="/" className="btn btn-primary btn-lg">See live auctions</Link>

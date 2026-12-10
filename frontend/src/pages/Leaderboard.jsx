@@ -1,3 +1,5 @@
+import { Stagger, StaggerItem } from '../components/fx/Reveal';
+import CountIn from '../components/fx/CountIn';
 import { useState, useEffect, useMemo } from 'react';
 import { Trophy, RefreshCw } from 'lucide-react';
 import { bidService } from '../services';
@@ -59,12 +61,13 @@ const Leaderboard = () => {
         ) : (
           <>
             {/* Top three */}
-            <ol className="mt-14 grid gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-3">
+            <Stagger as="ol" gap={0.12} className="mt-14 grid gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-3">
               {top.map((b, i) => (
-                <li key={b.id} className={`p-6 sm:p-7 ${i === 0 ? 'bg-ink-900' : 'bg-ink-950'}`}>
+                <StaggerItem as="li" key={b.id} className={`group relative overflow-hidden p-6 sm:p-8 ${i === 0 ? 'bg-ink-900' : 'bg-ink-950'}`}>
+                  {i === 0 && <div className="aurora" aria-hidden="true"><span className="-right-16 -top-16 h-56 w-56 bg-champagne/25" /></div>}
                   <div className="flex items-center justify-between">
                     <span className={`num text-sm ${i === 0 ? 'text-champagne' : 'text-bone-3'}`}>{String(i + 1).padStart(2, '0')}</span>
-                    {i === 0 && <Trophy className="h-4 w-4 text-champagne" strokeWidth={1.6} />}
+                    {i === 0 && <Trophy className="h-5 w-5 animate-float text-champagne" strokeWidth={1.6} />}
                   </div>
                   <div className="mt-8 flex items-center gap-3">
                     <Avatar name={b.name} size="lg" tone={i === 0 ? 'gold' : 'neutral'} />
@@ -73,11 +76,11 @@ const Leaderboard = () => {
                       <p className="text-xs text-bone-3">{b.level.name} · <span className="num">{count(b.totalBids)}</span> bids</p>
                     </div>
                   </div>
-                  <p className={`num mt-6 text-[28px] leading-none ${i === 0 ? 'text-champagne-hi' : 'text-bone'}`}>{money(b.totalAmount, { compact: true })}</p>
-                  <p className="mt-1.5 text-xs text-bone-3">total bid value</p>
-                </li>
+                  <p className={`num relative mt-6 text-[34px] leading-none ${i === 0 ? 'text-gold' : 'text-bone'}`}><CountIn value={b.totalAmount} format={(n) => money(n, { compact: true })} /></p>
+                  <p className="relative mt-1.5 text-xs text-bone-3">total bid value</p>
+                </StaggerItem>
               ))}
-            </ol>
+            </Stagger>
 
             {/* Full table */}
             <div className="mt-12 overflow-x-auto">
@@ -92,9 +95,9 @@ const Leaderboard = () => {
                     <th className="text-right">Bid value</th>
                   </tr>
                 </thead>
-                <tbody>
+                <Stagger as="tbody" gap={0.03} amount={0}>
                   {leaderboard.map((b, i) => (
-                    <tr key={b.id}>
+                    <StaggerItem as="tr" y={12} key={b.id}>
                       <td className={`num ${i < 3 ? 'text-champagne' : 'text-bone-4'}`}>{String(i + 1).padStart(2, '0')}</td>
                       <td>
                         <div className="flex items-center gap-3">
@@ -109,9 +112,9 @@ const Leaderboard = () => {
                       <td className="num text-right text-bone-2">{count(b.itemCount)}</td>
                       <td className="num hidden text-right text-bone-2 sm:table-cell">{count(b.totalBids)}</td>
                       <td className={`num text-right ${i < 3 ? 'text-champagne-hi' : 'text-bone'}`}>{money(b.totalAmount)}</td>
-                    </tr>
+                    </StaggerItem>
                   ))}
-                </tbody>
+                </Stagger>
               </table>
             </div>
           </>

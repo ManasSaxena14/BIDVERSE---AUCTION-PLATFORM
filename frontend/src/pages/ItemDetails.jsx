@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import { Reveal } from '../components/fx/Reveal';
 import { format } from 'date-fns';
 import { ChevronRight, Pencil, Trash2, Trophy, PackageX, LineChart } from 'lucide-react';
 import { useItems } from '../context/ItemContext';
@@ -143,9 +145,26 @@ const ItemDetails = () => {
         <div className="mt-8 grid gap-10 lg:grid-cols-[1.25fr_1fr] lg:gap-14">
           {/* Photograph */}
           <div className="lg:col-start-1 lg:row-start-1">
-            <div className="media aspect-[4/3] rounded-xl">
-              <SafeImage src={item.image} alt={item.title} loading="eager" />
-            </div>
+            <motion.div
+              initial={{ opacity: 0, y: 24, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ duration: 0.9, ease: [0.23, 1, 0.32, 1] }}
+              className="media lens-host group aspect-[4/3] rounded-2xl"
+              onMouseMove={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                const lens = e.currentTarget.querySelector('.lens');
+                if (lens) {
+                  lens.style.setProperty('--lx', `${((e.clientX - r.left) / r.width) * 100}%`);
+                  lens.style.setProperty('--ly', `${((e.clientY - r.top) / r.height) * 100}%`);
+                }
+              }}
+            >
+              <div className="lens absolute inset-0">
+                <SafeImage src={item.image} alt={item.title} loading="eager" sharp sharpWidth={2400} className="h-full w-full object-cover animate-kenburns" />
+              </div>
+              <span className="chip chip-on-image pointer-events-none absolute bottom-4 left-4 hidden !text-bone-2 opacity-100 transition-opacity duration-300 group-hover:opacity-0 [@media(hover:hover)]:inline-flex">Hover to inspect</span>
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink-950/40 to-transparent" />
+            </motion.div>
           </div>
 
           {/* Bid column */}
@@ -155,10 +174,10 @@ const ItemDetails = () => {
                 <StatusChip item={item} />
                 <span className="chip chip-neutral">{item.category}</span>
               </div>
-              <h1 className="display mt-4 text-[40px] sm:text-[48px]">{item.title}</h1>
+              <h1 className="display mt-4 text-[40px] sm:text-[52px]"><span className="line-mask"><span>{item.title}</span></span></h1>
               {item.createdBy && <p className="mt-3 text-sm text-bone-3">Listed by <span className="text-bone-2">{item.createdBy.name}</span></p>}
 
-              <section className="panel mt-8 p-5 sm:p-6" aria-label="Bidding">
+              <motion.section initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, ease: [0.23, 1, 0.32, 1], delay: 0.15 }} className={`panel mt-8 rounded-2xl p-5 sm:p-6 ${isActive ? 'glow-border border-transparent' : ''}`} aria-label="Bidding">
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <p className="stat-label">{isActive ? 'Current bid' : winner ? 'Hammer price' : 'Closing price'}</p>
@@ -191,7 +210,7 @@ const ItemDetails = () => {
                   <div className="mt-6 space-y-2.5">
                     <div className="grid grid-cols-3 gap-2">
                       {steps.map((s) => (
-                        <button key={s} onClick={() => openBid(current + s)} className="btn btn-secondary num text-[13px]">
+                        <button key={s} onClick={() => openBid(current + s)} className="btn btn-secondary num text-[13px] hover:-translate-y-0.5 hover:border-champagne/50 hover:text-champagne-hi">
                           +{money(s)}
                         </button>
                       ))}
@@ -239,7 +258,7 @@ const ItemDetails = () => {
                     </div>
                   </div>
                 )}
-              </section>
+              </motion.section>
 
               <section className="mt-8" aria-labelledby="price-history-heading">
                 <h2 id="price-history-heading" className="text-sm font-semibold text-bone">Price history</h2>
@@ -252,10 +271,10 @@ const ItemDetails = () => {
 
           {/* Description, details, bids */}
           <div className="space-y-12 lg:col-start-1 lg:row-start-2">
-            <section aria-labelledby="about-heading">
+            <Reveal as="section" aria-labelledby="about-heading">
               <h2 id="about-heading" className="display text-3xl">About this lot</h2>
               <p className="mt-4 max-w-[65ch] whitespace-pre-line text-[15px] leading-[1.75] text-bone-2">{item.description}</p>
-            </section>
+            </Reveal>
 
             <dl className="grid grid-cols-2 gap-x-8 gap-y-5 border-t border-line pt-6 sm:grid-cols-4">
               {[

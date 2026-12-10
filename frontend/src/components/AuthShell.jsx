@@ -36,7 +36,7 @@ const AuthShell = ({ id, title, subtitle, footer, children }) => {
         {lot ? (
           <Link to={`/items/${lot._id}`} className="group absolute inset-0 block" aria-label={`View ${lot.title}`}>
             <div className="media absolute inset-0">
-              <SafeImage src={lot.image} alt="" className="zoom" />
+              <SafeImage src={lot.image} alt="" sharp sharpWidth={2000} className="zoom animate-kenburns" />
             </div>
             <div className="absolute inset-0 bg-gradient-to-t from-ink-950 via-ink-950/30 to-ink-950/50" />
             <div className="absolute inset-x-0 bottom-0 p-12">

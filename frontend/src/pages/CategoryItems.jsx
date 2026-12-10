@@ -3,7 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { ChevronLeft, Package } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
 import Pagination from '../components/Pagination';
-import ItemCard, { ItemCardSkeleton } from '../components/ItemCard';
+import LotGrid, { ViewToggle } from '../components/LotGrid';
 import EmptyState from '../components/ui/EmptyState';
 import { useItems } from '../context/ItemContext';
 import { scrollToTarget } from '../lib/scroll';
@@ -18,6 +18,21 @@ const CategoryItems = () => {
   const [sortBy, setSortBy] = useState('latest');
   const [show, setShow] = useState('all');
   const [page, setPage] = useState(1);
+  const [view, setView] = useState(() => {
+    try {
+      return localStorage.getItem('bidverse:view') === 'list' ? 'list' : 'grid';
+    } catch {
+      return 'grid';
+    }
+  });
+  const changeView = (v) => {
+    setView(v);
+    try {
+      localStorage.setItem('bidverse:view', v);
+    } catch {
+      /* ignore */
+    }
+  };
   const [loadedOnce, setLoadedOnce] = useState(false);
 
   useEffect(() => {
@@ -58,27 +73,26 @@ const CategoryItems = () => {
           description={busy ? 'Loading lots…' : `${count((items || []).length)} lots, ${count(liveCount)} live now`}
           actions={
             <>
-              <div className="flex rounded border border-line-strong p-0.5" role="group" aria-label="Show">
+              <div className="flex rounded-full border border-line-strong p-0.5" role="group" aria-label="Show">
                 {[['all', 'All'], ['live', 'Live only']].map(([v, l]) => (
-                  <button key={v} onClick={() => { setShow(v); setPage(1); }} aria-pressed={show === v} className={`btn btn-sm h-8 ${show === v ? 'bg-ink-800 text-bone' : 'text-bone-3 hover:text-bone'}`}>{l}</button>
+                  <button key={v} onClick={() => { setShow(v); setPage(1); }} aria-pressed={show === v} className={`btn btn-sm h-8 rounded-full ${show === v ? 'bg-ink-800 text-bone' : 'text-bone-3 hover:text-bone'}`}>{l}</button>
                 ))}
               </div>
               <label className="sr-only" htmlFor="sort-select">Sort lots</label>
-              <select id="sort-select" value={sortBy} onChange={(e) => { setSortBy(e.target.value); setPage(1); }} className="field h-9 w-48 text-[13px]">
+              <select id="sort-select" value={sortBy} onChange={(e) => { setSortBy(e.target.value); setPage(1); }} className="field h-9 w-48 rounded-full text-[13px]">
                 <option value="latest">Newest first</option>
                 <option value="ending">Closing soonest</option>
                 <option value="price_desc">Price, high to low</option>
                 <option value="price_asc">Price, low to high</option>
               </select>
+              <ViewToggle value={view} onChange={changeView} />
             </>
           }
         />
 
         <div className="mt-12">
           {busy ? (
-            <div className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {Array.from({ length: 8 }, (_, i) => <ItemCardSkeleton key={i} />)}
-            </div>
+            <LotGrid items={[]} loading />
           ) : sortedItems.length === 0 ? (
             <EmptyState
               icon={Package}
@@ -87,9 +101,7 @@ const CategoryItems = () => {
               action={show === 'live' ? <button onClick={() => setShow('all')} className="btn btn-secondary">Show all lots</button> : <Link to="/categories" className="btn btn-secondary">Other categories</Link>}
             />
           ) : (
-            <div className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {pageItems.map((item, i) => <ItemCard key={item._id} item={item} priority={i < 4} />)}
-            </div>
+            <LotGrid items={pageItems} view={view} animateKey={`${sortBy}-${show}-${page}`} />
           )}
         </div>
         {!busy && <Pagination page={page} totalPages={totalPages} onChange={changePage} className="mt-14" />}
