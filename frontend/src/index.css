@@ -277,6 +277,10 @@
   to { transform: translate3d(calc(-50% - 0.5rem), 0, 0); }
 }
 .marquee-row { animation: bv-marquee 80s linear infinite; will-change: transform; }
+
+/* Below-the-fold sections: the browser skips their layout, paint and
+   animations until they come near the screen. Looks identical. */
+.offscreen-lazy { content-visibility: auto; contain-intrinsic-size: auto 720px; }
 .marquee-row:hover, .marquee-row:focus-within { animation-play-state: paused; }
 .marquee-mask {
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);

@@ -280,7 +280,7 @@ const Home = () => {
 
       {/* ============ THE FLOOR: closing soon + most valuable ============ */}
       {showBoards && (
-        <section className="border-y border-line bg-ink-900" id="trending-section">
+        <section className="offscreen-lazy border-y border-line bg-ink-900" id="trending-section">
           <div className="wrap grid gap-12 py-20 lg:grid-cols-2 lg:gap-16">
             <Reveal className="min-w-0">
               <div className="flex items-baseline justify-between">
@@ -335,7 +335,7 @@ const Home = () => {
 
       {/* ============ CATEGORIES ============ */}
       {!search && liveCategories.length > 0 && (
-        <section className="wrap py-20 lg:py-24" id="categories-preview">
+        <section className="offscreen-lazy wrap py-20 lg:py-24" id="categories-preview">
           <Reveal className="flex items-end justify-between gap-6">
             <h2 className="display text-3xl sm:text-5xl">Browse by category</h2>
             <Link to="/categories" className="link hidden text-sm sm:inline">All categories</Link>
@@ -363,7 +363,7 @@ const Home = () => {
 
       {/* ============ HOW IT WORKS ============ */}
       {!search && (
-        <section className="border-t border-line" id="how-it-works-preview">
+        <section className="offscreen-lazy border-t border-line" id="how-it-works-preview">
           <div className="wrap grid gap-12 py-20 lg:grid-cols-[0.8fr_2fr] lg:py-24">
             <Reveal>
               <h2 className="display text-3xl sm:text-5xl">How a sale runs</h2>
@@ -386,7 +386,7 @@ const Home = () => {
 
       {/* ============ GUEST CTA ============ */}
       {!user && !search && (
-        <section className="wrap pb-24" id="cta-section">
+        <section className="offscreen-lazy wrap pb-24" id="cta-section">
           <Reveal className="glow-border relative overflow-hidden rounded-2xl">
           <div className="relative flex flex-col items-start justify-between gap-8 overflow-hidden rounded-2xl p-8 sm:p-14 md:flex-row md:items-center">
             <div className="aurora" aria-hidden="true">
