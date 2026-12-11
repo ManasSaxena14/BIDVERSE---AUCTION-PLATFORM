@@ -253,7 +253,7 @@
 }
 
 /* Recharts: inherit the system instead of its defaults. */
-.recharts-text { fill: #7D776E !important; font-size: 11px !important; font-family: 'IBM Plex Mono', monospace; }
+.recharts-text { fill: #958F85 !important; font-size: 11px !important; font-family: 'IBM Plex Mono', monospace; }
 .recharts-cartesian-grid line { stroke: rgba(237, 232, 223, 0.06) !important; }
 .recharts-tooltip-wrapper { outline: none !important; }
 
