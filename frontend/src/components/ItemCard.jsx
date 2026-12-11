@@ -26,7 +26,7 @@ const ItemCard = ({ item, priority = false }) => {
       className="lift group block rounded-2xl focus-visible:outline-offset-4"
     >
       <div className="media relative aspect-[4/5] rounded-2xl bg-ink-900">
-        <SafeImage src={item.image} alt={item.title} sharp sharpWidth={900} className="zoom" loading={priority ? 'eager' : 'lazy'} />
+        <SafeImage src={item.image} alt={item.title} sharp sharpWidth={960} sizes="(min-width: 1280px) 23vw, (min-width: 1024px) 31vw, (min-width: 640px) 46vw, 92vw" className="zoom" loading={priority ? 'eager' : 'lazy'} />
 
         {/* light falls from the top, the foot sinks into ink */}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-ink-950/50 via-transparent via-40% to-ink-950" />

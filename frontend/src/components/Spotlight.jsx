@@ -73,7 +73,7 @@ const Spotlight = ({ items = [], signedIn }) => {
     <section ref={ref} className="relative py-10 lg:py-16" aria-labelledby="spotlight-title">
       <motion.div style={reduce ? undefined : { clipPath }} className="relative min-h-[640px] overflow-hidden sm:min-h-[720px] lg:h-[88vh] lg:max-h-[900px]">
         <motion.div style={reduce ? undefined : { scale }} className="absolute inset-0">
-          <SafeImage src={lot.image} alt="" sharp sharpWidth={2400} loading="lazy" className="h-full w-full object-cover" />
+          <SafeImage src={lot.image} alt="" sharp sharpWidth={2400} sizes="100vw" loading="lazy" className="h-full w-full object-cover" />
         </motion.div>
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-ink-950/95 via-ink-950/60 to-ink-950/10" />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink-950/90 via-transparent to-ink-950/40" />

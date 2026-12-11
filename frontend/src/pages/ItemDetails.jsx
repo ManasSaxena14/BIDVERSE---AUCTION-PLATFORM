@@ -160,7 +160,7 @@ const ItemDetails = () => {
               }}
             >
               <div className="lens absolute inset-0">
-                <SafeImage src={item.image} alt={item.title} loading="eager" sharp sharpWidth={2400} className="h-full w-full object-cover animate-kenburns" />
+                <SafeImage src={item.image} alt={item.title} loading="eager" sharp sharpWidth={2400} sizes="(min-width: 1024px) 55vw, 100vw" className="h-full w-full object-cover animate-kenburns" />
               </div>
               <span className="chip chip-on-image pointer-events-none absolute bottom-4 left-4 hidden !text-bone-2 opacity-100 transition-opacity duration-300 group-hover:opacity-0 [@media(hover:hover)]:inline-flex">Hover to inspect</span>
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink-950/40 to-transparent" />

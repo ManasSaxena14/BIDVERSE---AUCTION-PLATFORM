@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ArrowUpRight, Gavel } from 'lucide-react';
 import AuctionTimer from './AuctionTimer';
 import useSharpLots from '../hooks/useSharpLots';
+import { sharpSrc, srcSetFor } from '../lib/image';
 import { money, priceOf, bidCountOf } from '../lib/format';
 
 const SLIDE_MS = 6500;
@@ -62,7 +63,9 @@ const HeroShowcase = ({ items, loading }) => {
             transition={{ duration: 1.1, ease: EASE }}
           >
             <img
-              src={src}
+              src={lots[index].resizable ? sharpSrc(src, 1280) : src}
+              srcSet={lots[index].resizable ? srcSetFor(src, 2400) : undefined}
+              sizes="(min-width: 1024px) 46vw, 92vw"
               alt={item.title}
               className="h-full w-full animate-kenburns object-cover"
               fetchpriority={index === 0 ? 'high' : 'auto'}

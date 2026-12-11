@@ -1,25 +1,54 @@
 /**
- * Ask image CDNs for a larger rendition when the stored URL points at a
- * thumbnail. Unknown hosts are returned unchanged.
+ * Image CDN helpers. Some hosts resize on request (a `w` query parameter);
+ * for those the browser picks a rendition per screen through srcset. Other
+ * hosts are only swapped to a larger file when a large one is needed.
  */
-export const sharpSrc = (url, width = 1800) => {
-  if (!url || typeof url !== 'string') return url;
+const RESIZABLE = ['images.unsplash.com', 'images.pexels.com', 'img.freepik.com'];
+export const SRCSET_WIDTHS = [480, 720, 960, 1280, 1800, 2400];
+
+const parse = (url) => {
   try {
-    const u = new URL(url);
-    const host = u.hostname;
-    if (host.includes('images.unsplash.com') || host.includes('img.freepik.com') || host.includes('images.pexels.com')) {
-      if (u.searchParams.has('w')) u.searchParams.set('w', String(width));
-      if (host.includes('pexels')) u.searchParams.set('w', String(width));
-      if (u.searchParams.has('q')) u.searchParams.set('q', '85');
-      return u.toString();
-    }
-    if (host.includes('pinimg.com')) return url.replace(/\/(\d{3,4}x|236x|474x|564x|736x)\//, '/originals/');
-    if (host.includes('toiimg.com')) return url.replace(/width-\d+,height-\d+/, 'width-1920,height-1080');
-    return url;
+    return new URL(url);
   } catch {
-    return url;
+    return null;
   }
 };
+
+/** True when the host serves any width we ask for, so the photo is never too small. */
+export const isResizable = (url) => {
+  const u = typeof url === 'string' && parse(url);
+  if (!u || !RESIZABLE.some((h) => u.hostname.includes(h))) return false;
+  return u.hostname.includes('pexels') || u.searchParams.has('w');
+};
+
+/** The URL for a rendition about `width` pixels wide (unchanged for unknown hosts). */
+export const sharpSrc = (url, width = 1800) => {
+  if (!url || typeof url !== 'string') return url;
+  const u = parse(url);
+  if (!u) return url;
+  const host = u.hostname;
+  if (isResizable(url)) {
+    u.searchParams.set('w', String(width));
+    if (u.searchParams.has('q')) u.searchParams.set('q', '80');
+    return u.toString();
+  }
+  // Pinterest stores fixed sizes: keep the 736px file for cards, use the
+  // original only where a big picture is needed.
+  if (host.includes('pinimg.com') && width > 736) return url.replace(/\/(236x|474x|564x|736x)\//, '/originals/');
+  if (host.includes('toiimg.com')) {
+    const w = Math.min(1920, Math.max(640, Math.round(width)));
+    return url.replace(/width-\d+,height-\d+/, `width-${w},height-${Math.round((w * 9) / 16)}`);
+  }
+  return url;
+};
+
+/** srcset for resizable hosts, capped at `max` pixels; '' for others. */
+export const srcSetFor = (url, max = 2400) =>
+  isResizable(url)
+    ? SRCSET_WIDTHS.filter((w) => w <= max)
+        .map((w) => `${sharpSrc(url, w)} ${w}w`)
+        .join(', ')
+    : '';
 
 /** Load an image off-screen and report its real pixel width (0 when it fails). */
 export const measureImage = (src) =>
