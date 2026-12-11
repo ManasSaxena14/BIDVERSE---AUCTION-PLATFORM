@@ -3,8 +3,6 @@ const {
   createBid,
   getLeaderboard,
   getBids,
-  getBidById,
-  updateBid,
   deleteBid
 } = require('../controllers/bidController');
 const { protect } = require('../middleware/auth');
@@ -27,14 +25,6 @@ router.post(
 
 router.get('/leaderboard', getLeaderboard);
 router.get('/', protect, getBids);
-router.get('/:id', protect, getBidById);
-
-router.put(
-  '/:id',
-  protect,
-  authorizeOwnerOrAdmin(Bid, 'id', 'user'),
-  updateBid
-);
 
 router.delete(
   '/:id',

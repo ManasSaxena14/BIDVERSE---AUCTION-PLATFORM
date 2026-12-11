@@ -17,7 +17,9 @@ const connectDB = async () => {
   try {
     const conn = await mongoose.connect(process.env.MONGO_URI, {
       autoIndex: true,
-      serverSelectionTimeoutMS: 10000
+      serverSelectionTimeoutMS: 10000,
+      // The free M0 cluster allows 500 connections; one small pool is plenty.
+      maxPoolSize: 10
     });
     console.log(`[DATABASE] Connected: ${conn.connection.host}/${conn.connection.name}`);
     return conn;

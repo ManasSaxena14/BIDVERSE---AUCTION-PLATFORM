@@ -130,53 +130,6 @@ const getBids = asyncHandler(async (req, res, next) => {
 });
 
 /**
- * @desc    Retrieve specific capital proposal intelligence
- * @route   GET /api/bids/:id
- * @access  Private
- */
-const getBidById = asyncHandler(async (req, res, next) => {
-  const bid = await Bid.findById(req.params.id)
-    .populate('user', 'name email')
-    .populate('item', 'title currentBid');
-
-  if (!bid) {
-    return next(new ErrorResponse('Registry Failure: Specified proposal identifier not found.', 404));
-  }
-
-  res.status(200).json({
-    success: true,
-    bid
-  });
-});
-
-/**
- * @desc    Modify existing capital proposal parameters
- * @route   PUT /api/bids/:id
- * @access  Private (Owner, Superadmin)
- */
-const updateBid = asyncHandler(async (req, res, next) => {
-  const numAmount = Number(req.body.amount);
-
-  if (!Number.isFinite(numAmount) || numAmount <= 0) {
-    return next(new ErrorResponse('Protocol Violation: Invalid allocation parameters.', 400));
-  }
-
-  const existing = req.resource;
-  if (numAmount <= existing.amount) {
-    return next(new ErrorResponse('Valuation Failure: An updated bid must be higher than your current bid.', 400));
-  }
-
-  const bid = await placeBid({ userId: existing.user, itemId: existing.item, amount: numAmount });
-  const updatedBid = await populateBid(bid._id);
-
-  res.status(200).json({
-    success: true,
-    message: 'Capital proposal parameters successfully modified and re-syndicated.',
-    bid: updatedBid
-  });
-});
-
-/**
  * @desc    Rescind capital proposal (Delete Bid)
  * @route   DELETE /api/bids/:id
  * @access  Private (Owner, Superadmin)
@@ -260,7 +213,5 @@ module.exports = {
   getLeaderboard,
   createBid,
   getBids,
-  getBidById,
-  updateBid,
   deleteBid
 };

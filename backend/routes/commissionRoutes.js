@@ -1,32 +1,23 @@
 const express = require('express');
-const {
-  createCommission,
-  getCommissions,
-  getCommissionById,
-  updateCommissionStatus,
-  deleteCommission
-} = require('../controllers/commissionController');
+const { getCommissions, updateCommissionStatus } = require('../controllers/commissionController');
 const { protect } = require('../middleware/auth');
 const { authorize } = require('../middleware/authorization');
 
 const router = express.Router();
 
 /**
- * Access Control: New capital settlement strategies restricted to Global Governance
+ * Settlements are created automatically when an auction closes
+ * (AuctionItem.updateExpiredItems), so there is no create endpoint.
  */
-router.post('/', protect, authorize('superadmin'), createCommission);
-
 /**
  * Platform Intelligence: Retrieve settlement history records
  */
 router.get('/', protect, getCommissions);
-router.get('/:id', protect, getCommissionById);
 
 /**
- * Governance: Settlement status overrides and record liquidation
+ * Governance: settlement status overrides
  */
 router.put('/:id/status', protect, authorize('superadmin'), updateCommissionStatus);
-router.delete('/:id', protect, authorize('superadmin'), deleteCommission);
 
 module.exports = router;
 

@@ -34,8 +34,6 @@ export const calculateLevel = (totalBids = 0) => {
   return { level: 1, name: 'Novice', xp: totalBids, next: 3 };
 };
 
-export const badgeInfo = (badgeId) => BADGE_CONFIG[badgeId];
-
 /** Badge: icon plus label inline ("chip") or a labelled tile ("tile"). */
 const GamificationBadge = ({ badgeId, variant = 'chip' }) => {
   const config = BADGE_CONFIG[badgeId];

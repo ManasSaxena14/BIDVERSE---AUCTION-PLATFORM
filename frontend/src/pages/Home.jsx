@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Search, X, Gavel, ArrowRight, RefreshCw } from 'lucide-react';
 import { useItems } from '../context/ItemContext';
@@ -7,6 +7,7 @@ import LotGrid, { ViewToggle } from '../components/LotGrid';
 import { motion } from 'framer-motion';
 import LiveTicker from '../components/LiveTicker';
 import GalleryStrip from '../components/GalleryStrip';
+import Spotlight from '../components/Spotlight';
 import Pagination from '../components/Pagination';
 import SafeImage from '../components/SafeImage';
 import HeroShowcase from '../components/HeroShowcase';
@@ -29,7 +30,7 @@ const steps = [
 const rise = (delay) => ({ style: { animationDelay: `${delay}ms` }, className: 'animate-rise-in' });
 
 const Home = () => {
-  const { items, fetchItems, loading, error } = useItems();
+  const { items, fetchItems, error } = useItems();
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const search = searchParams.get('search');
@@ -53,10 +54,17 @@ const Home = () => {
   };
   const [loadedOnce, setLoadedOnce] = useState(false);
 
-  const load = () =>
-    fetchItems(search ? { search, limit: 100, status: 'active' } : { limit: 100, status: 'active' })
+  // Only the newest request counts: an older one finishing first (a re-run
+  // effect, a changed search) must not end the loading state early.
+  const loadSeq = useRef(0);
+  const load = () => {
+    const seq = ++loadSeq.current;
+    return fetchItems(search ? { search, limit: 100, status: 'active' } : { limit: 100, status: 'active' })
       .catch(() => {})
-      .finally(() => setLoadedOnce(true));
+      .finally(() => {
+        if (seq === loadSeq.current) setLoadedOnce(true);
+      });
+  };
 
   useEffect(() => {
     setCurrentPage(1);
@@ -100,7 +108,9 @@ const Home = () => {
     [activeItems],
   );
 
-  const initialLoading = loading && !loadedOnce;
+  // Until the first response arrives (success or failure), show skeletons,
+  // never the empty state.
+  const initialLoading = !loadedOnce;
   const showBoards = !search && activeItems.length >= 4;
 
   const paginate = (page) => {
@@ -117,13 +127,12 @@ const Home = () => {
   return (
     <div>
       {/* ============ HERO ============ */}
-      <section className="grain relative overflow-hidden" id="hero-section">
+      <section className="relative overflow-hidden" id="hero-section">
         <div className="aurora" aria-hidden="true">
           <span className="left-[-10%] top-[-20%] h-[520px] w-[520px] bg-champagne/25" />
           <span className="right-[-8%] top-[10%] h-[460px] w-[460px] bg-live/15 [animation-delay:-8s]" />
           <span className="bottom-[-30%] left-[30%] h-[420px] w-[620px] bg-champagne-lo/20 [animation-delay:-14s]" />
         </div>
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(237,232,223,0.035)_1px,transparent_1px),linear-gradient(90deg,rgba(237,232,223,0.035)_1px,transparent_1px)] bg-[size:72px_72px] [mask-image:radial-gradient(ellipse_at_30%_40%,#000_20%,transparent_70%)]" />
 
         <div className="wrap relative grid items-center gap-12 pb-16 pt-[calc(var(--nav-h)+40px)] lg:grid-cols-[1fr_1.08fr] lg:gap-16 lg:pb-24 lg:pt-[calc(var(--nav-h)+64px)]">
           <div>
@@ -149,7 +158,11 @@ const Home = () => {
               ) : (
                 <Link to="/signup" className="btn btn-primary btn-lg">Start bidding</Link>
               )}
-              <Link to="/how-it-works" className="btn btn-secondary btn-lg">How bidding works</Link>
+              {user ? (
+                <Link to="/how-it-works" className="btn btn-secondary btn-lg">How bidding works</Link>
+              ) : (
+                <a href="#live-auctions" onClick={(e) => { e.preventDefault(); scrollToTarget('#live-auctions'); }} className="btn btn-secondary btn-lg">Browse live lots</a>
+              )}
             </div>
 
             <dl {...rise(580)} className={`${rise(580).className} mt-12 grid max-w-md grid-cols-3 border-t border-line pt-6`}>
@@ -180,11 +193,8 @@ const Home = () => {
       <section className="scroll-mt-24 py-20 lg:py-28" id="live-auctions">
         <Reveal className="wrap flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <p className="flex items-center gap-3 text-[13px] text-champagne">
-              <span className="h-px w-8 bg-champagne/60" aria-hidden="true" />
-              {search ? 'Your search' : 'The catalogue'}
-            </p>
-            <h2 className="display mt-4 text-5xl sm:text-7xl">{search ? 'Search results' : 'Live auctions'}</h2>
+            
+            <h2 className="display text-5xl sm:text-7xl">{search ? 'Search results' : 'Live auctions'}</h2>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             {search && (
@@ -319,6 +329,8 @@ const Home = () => {
         </section>
       )}
 
+      {!search && <Spotlight items={activeItems} signedIn={Boolean(user)} />}
+
       {!search && <GalleryStrip items={[...activeItems].sort((a, b) => priceOf(b) - priceOf(a))} />}
 
       {/* ============ CATEGORIES ============ */}
@@ -376,7 +388,7 @@ const Home = () => {
       {!user && !search && (
         <section className="wrap pb-24" id="cta-section">
           <Reveal className="glow-border relative overflow-hidden rounded-2xl">
-          <div className="grain relative flex flex-col items-start justify-between gap-8 overflow-hidden rounded-2xl p-8 sm:p-14 md:flex-row md:items-center">
+          <div className="relative flex flex-col items-start justify-between gap-8 overflow-hidden rounded-2xl p-8 sm:p-14 md:flex-row md:items-center">
             <div className="aurora" aria-hidden="true">
               <span className="-left-20 -top-32 h-80 w-80 bg-champagne/20" />
               <span className="-bottom-40 right-0 h-80 w-96 bg-live/10 [animation-delay:-6s]" />

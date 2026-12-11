@@ -59,31 +59,10 @@ export const AuthProvider = ({ children }) => {
     setUser(null);
   }, []);
 
-  const isAuthenticated = useCallback(() => {
-    return !!user;
-  }, [user]);
-
-  const hasRole = useCallback((...roles) => {
-    return user && roles.includes(user.role);
-  }, [user]);
-  
   const updateProfile = useCallback(async (userData) => {
     const response = await authService.updateMe(userData);
     setUser(response.user);
     return response;
-  }, []);
-
-  const refreshUser = useCallback(async () => {
-    try {
-      const response = await authService.getMe();
-      setUser(response.user);
-      return response;
-    } catch (error) {
-      if (import.meta.env.DEV) {
-        console.error('Failed to refresh user data:', error);
-      }
-      throw error;
-    }
   }, []);
 
   const value = useMemo(() => ({
@@ -92,11 +71,8 @@ export const AuthProvider = ({ children }) => {
     signup,
     login,
     logout,
-    isAuthenticated,
-    hasRole,
-    updateProfile,
-    refreshUser
-  }), [user, loading, signup, login, logout, isAuthenticated, hasRole, updateProfile, refreshUser]);
+    updateProfile
+  }), [user, loading, signup, login, logout, updateProfile]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
