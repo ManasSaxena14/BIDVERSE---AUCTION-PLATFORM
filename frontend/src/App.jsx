@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link, useLocation } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import { AuthProvider } from './context/AuthContext';
@@ -19,19 +19,39 @@ import { scrollToTarget, scrollToTop } from './lib/scroll';
 import Home from './pages/Home';
 import Signup from './pages/Signup';
 import Login from './pages/Login';
-import ItemDetails from './pages/ItemDetails';
-import CreateItem from './pages/CreateItem';
-import UpdateItem from './pages/UpdateItem';
-import About from './pages/About';
-import Leaderboard from './pages/Leaderboard';
-import Categories from './pages/Categories';
-import CategoryItems from './pages/CategoryItems';
-import UserProfile from './pages/UserProfile';
-import EditProfile from './pages/EditProfile';
-import ViewAuctionDetails from './pages/ViewAuctionDetails';
-import ViewMyAuctions from './pages/ViewMyAuctions';
-import AdminDashboard from './pages/AdminDashboard';
-import HowItWorks from './pages/HowItWorks';
+// Every page but the landing ones loads on demand, so the home page doesn't
+// download (or parse) the charts library and the account screens. They are
+// fetched in the background once the home page is idle, so moving between
+// pages stays instant.
+const pageLoaders = {
+  ItemDetails: () => import('./pages/ItemDetails'),
+  CreateItem: () => import('./pages/CreateItem'),
+  UpdateItem: () => import('./pages/UpdateItem'),
+  About: () => import('./pages/About'),
+  Leaderboard: () => import('./pages/Leaderboard'),
+  Categories: () => import('./pages/Categories'),
+  CategoryItems: () => import('./pages/CategoryItems'),
+  UserProfile: () => import('./pages/UserProfile'),
+  EditProfile: () => import('./pages/EditProfile'),
+  ViewAuctionDetails: () => import('./pages/ViewAuctionDetails'),
+  ViewMyAuctions: () => import('./pages/ViewMyAuctions'),
+  AdminDashboard: () => import('./pages/AdminDashboard'),
+  HowItWorks: () => import('./pages/HowItWorks'),
+};
+const ItemDetails = lazy(pageLoaders.ItemDetails);
+const CreateItem = lazy(pageLoaders.CreateItem);
+const UpdateItem = lazy(pageLoaders.UpdateItem);
+const About = lazy(pageLoaders.About);
+const Leaderboard = lazy(pageLoaders.Leaderboard);
+const Categories = lazy(pageLoaders.Categories);
+const CategoryItems = lazy(pageLoaders.CategoryItems);
+const UserProfile = lazy(pageLoaders.UserProfile);
+const EditProfile = lazy(pageLoaders.EditProfile);
+const ViewAuctionDetails = lazy(pageLoaders.ViewAuctionDetails);
+const ViewMyAuctions = lazy(pageLoaders.ViewMyAuctions);
+const AdminDashboard = lazy(pageLoaders.AdminDashboard);
+const HowItWorks = lazy(pageLoaders.HowItWorks);
+
 
 const NotFound = () => (
   <div className="page wrap flex flex-col items-start justify-center">
@@ -42,10 +62,29 @@ const NotFound = () => (
   </div>
 );
 
-const page = (element) => <PageTransition>{element}</PageTransition>;
+const page = (element) => (
+  <PageTransition>
+    <Suspense fallback={<div className="page" aria-busy="true" />}>{element}</Suspense>
+  </PageTransition>
+);
+
+const usePrefetchPages = () => {
+  useEffect(() => {
+    const idle = window.requestIdleCallback || ((cb) => setTimeout(cb, 1500));
+    const cancel = window.cancelIdleCallback || clearTimeout;
+    // The account pages with charts are left to load when opened.
+    const skip = new Set(['UserProfile', 'AdminDashboard']);
+    const id = idle(
+      () => Object.entries(pageLoaders).forEach(([name, load]) => !skip.has(name) && load().catch(() => {})),
+      { timeout: 4000 },
+    );
+    return () => cancel(id);
+  }, []);
+};
 
 const AnimatedRoutes = () => {
   const location = useLocation();
+  usePrefetchPages();
 
   // In-page anchors (e.g. footer "/#live-auctions"): wait for the route
   // transition to settle, then glide to the target.
