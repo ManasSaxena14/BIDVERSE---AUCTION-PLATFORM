@@ -111,8 +111,7 @@ const Categories = () => {
               })}
               {sorted.length % 3 !== 0 && (
                 <StaggerItem as="li" y={24} className={`hidden bg-ink-950 lg:block ${sorted.length % 3 === 1 ? 'lg:col-span-2' : ''}`}>
-                  <Link to="/#live-auctions" className="group flex h-full flex-col justify-between bg-gradient-to-br from-champagne-wash via-transparent to-transparent p-8 transition-colors duration-300 hover:bg-ink-900">
-                    <p className="text-[13px] text-champagne">Can't decide?</p>
+                  <Link to="/#live-auctions" className="group flex h-full flex-col justify-end bg-gradient-to-br from-champagne-wash via-transparent to-transparent p-8 transition-colors duration-300 hover:bg-ink-900">
                     <div className="flex items-end justify-between gap-4">
                       <p className="display text-[34px] leading-tight">See every live lot</p>
                       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-champagne text-champagne-ink transition-transform duration-300 group-hover:-rotate-45"><ArrowRight className="h-4 w-4" /></span>

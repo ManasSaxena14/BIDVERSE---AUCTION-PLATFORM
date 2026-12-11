@@ -28,7 +28,8 @@ const HeroShowcase = ({ items, loading }) => {
     return () => clearTimeout(t);
   }, [index, count, paused, reduce]);
 
-  if (loading || lots === null) {
+  // Lots are in but their photos are still being measured: keep the skeleton.
+  if (loading || lots === null || (!count && items.length > 0)) {
     return <div className="skeleton aspect-[5/4] w-full rounded-2xl" />;
   }
   if (!count) {

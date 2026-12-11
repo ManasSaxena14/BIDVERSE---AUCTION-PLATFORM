@@ -1,7 +1,7 @@
 {
-  "name": "auction-platform-frontend",
+  "name": "bidverse-frontend",
   "version": "1.0.0",
-  "description": "Frontend for a complete auction platform built with React, Vite, Tailwind CSS, and Context API",
+  "description": "BidVerse auction web app: React, Vite, Tailwind CSS and framer-motion.",
   "private": true,
   "keywords": [
     "auction",

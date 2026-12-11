@@ -19,6 +19,9 @@ const useSharpLots = (items, { count = 4, minWidth = 1000, pool = 14 } = {}) => 
       setLots([]);
       return undefined;
     }
+    // Measuring takes a moment: keep showing the current slides, or the
+    // skeleton on first run, never a false "nothing live".
+    setLots((prev) => (prev && prev.length ? prev : null));
     Promise.all(
       candidates.map(async (item) => {
         const hi = sharpSrc(item.image);

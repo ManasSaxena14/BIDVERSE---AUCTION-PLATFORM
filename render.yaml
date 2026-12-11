@@ -21,3 +21,9 @@ services:
         value: https://bidverse-auction-platform.vercel.app
       - key: COMMISSION_RATE
         value: "10"
+      # Self-ping every 10 minutes so the free instance never idles out
+      # (Render provides RENDER_EXTERNAL_URL automatically).
+      - key: KEEP_ALIVE
+        value: "true"
+      - key: KEEP_ALIVE_INTERVAL_MIN
+        value: "10"

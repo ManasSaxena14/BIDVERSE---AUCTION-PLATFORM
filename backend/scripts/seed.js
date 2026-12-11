@@ -141,7 +141,7 @@ const run = async () => {
   }
 
   console.log(`Seed complete: ${users.length} users, ${createdItems} new auctions.`);
-  console.log('Demo password for all accounts is in the header of utils/seed.js');
+  console.log('Demo password for all accounts is in the header of scripts/seed.js');
   await mongoose.disconnect();
 };
 

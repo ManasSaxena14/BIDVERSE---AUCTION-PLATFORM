@@ -62,6 +62,29 @@ BidVerse orchestrates the complete auction lifecycle — from asset listing and 
                                  +-----------------+     +-----------------+
 ```
 
+### Repository Layout
+
+```
+.
+├── .github/workflows/keep-alive.yml   Pings the API every 10 min (free-tier keep-alive)
+├── render.yaml                        Render blueprint for the API
+├── backend/                           Express API (deployed to Render)
+│   ├── server.js                      App setup, health check, settlement + keep-alive timers
+│   ├── config/  controllers/  middleware/  models/  routes/  utils/
+│   ├── scripts/                       Seeders (npm run seed, seed:premium, seed:doom)
+│   └── .env.example                   Every backend setting, documented
+├── frontend/                          React + Vite app (deployed to Vercel)
+│   ├── vercel.json                    SPA rewrites, caching and security headers
+│   ├── public/                        Favicon, app icons, web manifest
+│   ├── src/
+│   │   ├── pages/                     One component per route
+│   │   ├── components/  (ui/, fx/)    Shared UI, primitives and motion
+│   │   ├── context/  hooks/  lib/     State, hooks and helpers
+│   │   └── services/                  Axios client and API calls
+│   └── .env.example                   Frontend settings
+└── design/logo/                       Source SVGs for the logo mark and app icon
+```
+
 ### Backend — Modular MVC Architecture
 
 | Layer | Directory | Responsibility |
@@ -71,7 +94,8 @@ BidVerse orchestrates the complete auction lifecycle — from asset listing and 
 | **Controllers** | `controllers/` | Isolated business logic per domain (8 controllers) |
 | **Routes** | `routes/` | RESTful endpoint definitions with middleware chaining (7 route modules) |
 | **Middleware** | `middleware/` | JWT authentication, RBAC authorization, input validation, error handling |
-| **Utilities** | `utils/` | Error response class, user serializer, regex helper, data seeders |
+| **Utilities** | `utils/` | Error response class, user serializer, regex helper, keep-alive pinger |
+| **Scripts** | `scripts/` | Database seeders: demo data, premium lots, the Dr Doom collection |
 
 ### Frontend — Component-Driven SPA
 
@@ -309,9 +333,7 @@ Five Mongoose schemas with validation, hooks, and indexing:
 |:---|:---|:---|:---|
 | `GET` | `/leaderboard` | Public ranking by committed volume (no emails exposed) | Public |
 | `GET` | `/` | List bids with filter, sort, and pagination | Private |
-| `GET` | `/:id` | Retrieve a single bid | Private |
 | `POST` | `/` | Place a bid. Atomic: simultaneous equal bids resolve to one winner and one `409`. Sellers cannot bid on their own auctions. | Bidder / Superadmin |
-| `PUT` | `/:id` | Raise a bid (must exceed current bid and current highest) | Owner / Superadmin |
 | `DELETE` | `/:id` | Rescind a bid | Owner / Superadmin |
 
 ### Commissions (`/api/commissions`)
@@ -321,10 +343,7 @@ Settlements are created automatically when an auction with at least one bid clos
 | Method | Endpoint | Description | Access |
 |:---|:---|:---|:---|
 | `GET` | `/` | List settlements | Seller / Superadmin |
-| `GET` | `/:id` | Retrieve a single settlement record | Seller / Superadmin |
-| `POST` | `/` | Manually create a settlement | Superadmin |
 | `PUT` | `/:id/status` | Update settlement status | Superadmin |
-| `DELETE` | `/:id` | Delete a settlement record | Superadmin |
 
 ### Reviews (`/api/reviews`)
 
@@ -381,17 +400,19 @@ Settlements are created automatically when an auction with at least one bid clos
 
 | Category | Routes |
 |:---|:---|
-| **Public** | `/`, `/about`, `/how-it-works`, `/categories`, `/category/:name`, `/items/:id`, `/auction/:id` |
-| **Auth** | `/signup`, `/login` |
-| **Account** | `/profile`, `/edit-profile`, `/leaderboard` |
+| **Public** | `/` (home). Unknown links redirect here for guests. |
+| **Auth** | `/signup`, `/login` (both return the user to the page they first opened) |
+| **Signed in** | `/about`, `/how-it-works`, `/categories`, `/category/:name`, `/leaderboard`, `/items/:id`, `/auction/:id`, `/profile`, `/edit-profile` |
 | **Actions** | `/create-item`, `/update-item/:id`, `/my-auctions` |
 | **Admin** | `/admin-dashboard` |
 
 ### Components and State
 
-**Core Components:** Navbar, Footer, Logo, ItemCard, AuctionTimer, BidList, BidModal, Chatbot, GamificationBadge, ReviewForm, NotificationDropdown, LiveTicker, PriceHistory, ItemForm, Toast, ProtectedRoute, ErrorBoundary, PageHeader, AuthShell, SafeImage, Pagination.
+**Core Components:** Navbar, Footer, Logo, HeroShowcase, Spotlight, GalleryStrip, LotGrid, ItemCard, AuctionTimer, BidList, BidModal, Chatbot, GamificationBadge, ReviewForm, NotificationDropdown, LiveTicker, PriceHistory, ItemForm, Toast, ProtectedRoute, ErrorBoundary, PageHeader, AuthShell, SafeImage, Pagination.
 
-**Animation Primitives (`fx/`):** SmoothScroll, CustomCursor, Preloader, Reveal, SplitReveal, TiltCard, Magnetic, CountUp, Marquee, Scene3D, HeroScene, ScrollProgress, AnimatedNumber, PageTransition, Burst.
+**UI Primitives (`ui/`):** Avatar, EmptyState, StatusChip, Tabs.
+
+**Motion (`fx/`):** Reveal / Stagger, CountIn, AnimatedNumber, ScrollProgress, PageTransition.
 
 **State Contexts:** AuthContext, ItemContext, BidContext, ReviewContext, ToastContext.
 
@@ -408,10 +429,11 @@ Root directory: `backend` | Build: `npm ci --omit=dev` | Start: `npm start`
 | Variable | Description |
 |:---|:---|
 | `NODE_ENV` | Set to `production` |
-| `MONGO_URI` | Atlas connection string. Whitelist Render's outbound IPs under Atlas Network Access. |
+| `MONGO_URI` | Atlas connection string. Render's free tier has no fixed outbound IPs, so Atlas Network Access must allow `0.0.0.0/0`; the database password and TLS still protect it. |
 | `JWT_SECRET` | Long random string. Keep stable — rotating it signs all users out immediately. |
 | `ALLOWED_ORIGINS` | Comma-separated frontend origins, e.g. `https://bidverse-auction-platform.vercel.app` |
 | `GROQ_API_KEY` | Optional — enables the AI concierge. |
+| `KEEP_ALIVE` / `KEEP_ALIVE_INTERVAL_MIN` | `true` / `10`. The server pings its own `RENDER_EXTERNAL_URL` so the free instance never idles out. |
 
 ### Frontend — Vercel
 
@@ -421,7 +443,31 @@ Root directory: `frontend` | Framework: Vite | Output directory: `dist`
 |:---|:---|
 | `VITE_API_BASE_URL` | `https://<your-render-service>.onrender.com/api` |
 
-After deploying, verify the backend is healthy at `https://<api>/api/health` (expect `"database": "connected"`), then load the site, sign in, and place a bid. Optionally run `npm run seed:premium` once to populate the curated premium lots.
+After deploying, verify the backend is healthy at `https://<api>/api/health` (expect `"database": "connected"`), then load the site, sign in, and place a bid. Optionally run `npm run seed:premium` and `npm run seed:doom` once to populate the curated premium lots.
+
+### Keeping the free tier awake
+
+A free Render web service sleeps after 15 minutes without traffic, and the next visitor waits 20–60 seconds while it wakes. Three layers keep it awake around the clock:
+
+| Layer | Where | What it does |
+|:---|:---|:---|
+| Self-ping | `backend/utils/keepAlive.js` | Every 10 minutes the server calls its own public `/api/health`. Render counts this as traffic, so the idle timer never reaches 15 minutes. It cannot wake an instance that is already asleep. |
+| GitHub Actions | `.github/workflows/keep-alive.yml` | Every 10 minutes, from GitHub's servers, with retries long enough to wake a sleeping instance (after a redeploy or a crash). Free for public repositories. GitHub can delay scheduled runs, and pauses them after 60 days without a commit; re-enable them on the Actions tab. |
+| UptimeRobot (recommended, set up once by hand) | [uptimerobot.com](https://uptimerobot.com) | Free plan: 50 monitors at 5-minute intervals, plus an email if the API goes down. Create an HTTP(s) monitor for `https://bidverse-auction-platform.onrender.com/api/health` with a 5-minute interval. |
+
+Every ping hits `/api/health`, which also runs a database ping, so the free Atlas cluster always sees activity.
+
+**Staying inside the free limits**
+
+| Service | Free limit | How BidVerse fits |
+|:---|:---|:---|
+| Render web service | 750 instance hours per workspace per month | One always-on service uses at most 744 hours (a 31-day month). Keep only this one free service awake: a second always-on free service in the same workspace would run out of hours before the month ends. |
+| MongoDB Atlas M0 | 512 MB storage, shared cluster | Stays active through the health-check pings; the connection pool is capped at 10. |
+| Vercel Hobby | Static hosting | The frontend is static files, so it never sleeps; hashed assets are cached for a year. |
+| GitHub Actions | Unlimited minutes on public repositories | About 4,300 short runs a month. If the repository is made private, the 2,000 free minutes would not cover a 10-minute schedule; switch it to every 20 minutes or rely on UptimeRobot. |
+| Groq | Free API tier with rate limits | The chat endpoint has its own rate limit (40 requests per 15 minutes per IP in production). |
+
+The frontend also retries page data twice when the API is unreachable or answering 502–504, so a visitor who arrives during a cold start sees the lots instead of an error.
 
 ---
 
@@ -448,12 +494,13 @@ npm install
 cp .env.example .env        # Fill in MONGO_URI and JWT_SECRET
 npm run seed                # Optional: seed demo users, auctions, bids, and settlements
 npm run seed:premium        # Optional: add 18 curated premium lots (additive, idempotent)
+npm run seed:doom           # Optional: add the Dr Doom seller and 24 lots closing 31 Dec 2030
 npm run dev
 ```
 
 The backend starts on `http://localhost:6001`. Verify with `curl localhost:6001/api/health`.
 
-> `npm run seed` refuses to execute against a remote database unless `--force` is passed. Use `npm run seed:reset` to wipe collections before re-seeding. Demo account credentials are listed in the header of `backend/utils/seed.js`.
+> `npm run seed` refuses to execute against a remote database unless `--force` is passed. Use `npm run seed:reset` to wipe collections before re-seeding. Demo account credentials are listed in the header of `backend/scripts/seed.js`.
 
 > **Note:** Superadmin accounts cannot be created via the signup API. They must be inserted directly into MongoDB Atlas.
 
@@ -522,16 +569,23 @@ curl -X POST http://localhost:6001/api/items \
 | `PORT` | Server port | No | `6001` |
 | `NODE_ENV` | Environment mode | No | `development` |
 | `GROQ_API_KEY` | Groq API key (chat returns a 503 if unset) | No | — |
-| `GROQ_MODEL` | Groq model identifier (auto-falls back if retired) | No | `llama-3.3-70b-versatile` |
+| `GROQ_MODEL` | Pin a Groq model (otherwise the best available is picked automatically) | No | auto |
 | `COMMISSION_RATE` | Platform commission percentage | No | `10` |
 | `RATE_LIMIT_MAX` | Max requests per 15 min per IP | No | `600` |
 | `ALLOWED_ORIGINS` | Comma-separated CORS whitelist | No | `http://localhost:3000` |
+| `KEEP_ALIVE` | Set `false` to turn off the self-ping | No | `true` |
+| `KEEP_ALIVE_INTERVAL_MIN` | Minutes between self-pings (1–14) | No | `10` |
+| `KEEP_ALIVE_URL` | Public API URL to ping when not on Render (Render sets `RENDER_EXTERNAL_URL` itself) | No | — |
 
-### Frontend (`frontend/.env.development`)
+All of these are documented in `backend/.env.example`; copy it to `.env` to start.
+
+### Frontend (`frontend/.env.development`, `.env.production`, or Vercel settings)
 
 | Variable | Description | Required |
 |:---|:---|:---:|
-| `VITE_API_BASE_URL` | Backend API base URL (`/api` in development uses the Vite proxy) | Yes |
+| `VITE_API_BASE_URL` | Backend API base URL. `/api` in development uses the Vite proxy; in production use the Render URL (a missing `/api` suffix is added automatically). | Yes |
+
+See `frontend/.env.example`.
 
 ---
 
@@ -543,7 +597,7 @@ curl -X POST http://localhost:6001/api/items \
 | | Route Modules | 7 |
 | | Database Models | 5 |
 | | Compound Indexes | 5 |
-| | API Endpoints | 30+ |
+| | API Endpoints | 30 |
 | **Frontend** | Pages | 16 |
 | | Components (core + fx) | 35+ |
 | | Context Providers | 5 |
@@ -558,6 +612,7 @@ curl -X POST http://localhost:6001/api/items \
 
 | Symptom | Resolution |
 |:---|:---|
+| First request takes 20–60 s | The free Render instance was asleep. Check the keep-alive workflow on the Actions tab and add the UptimeRobot monitor (see Keeping the free tier awake). |
 | MongoDB connection error | Verify `MONGO_URI` in `.env`, ensure your IP is whitelisted in Atlas Network Access, and confirm credentials. |
 | JWT token expired | Re-authenticate via `POST /api/auth/login`. Tokens expire after 30 days. |
 | 403 Permission Denied | Verify the user's role matches the endpoint requirements and that the user owns the target resource. |

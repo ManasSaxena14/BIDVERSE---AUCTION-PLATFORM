@@ -15,6 +15,17 @@
     <meta property="og:description" content="Bid on exclusive items, track live auctions, and compete on the leaderboard." />
     <meta property="og:image" content="/icon-512.png" />
     <meta property="og:type" content="website" />
+    <script>
+      // Wake the API while the app bundle downloads: free hosting can be asleep,
+      // and this request starts its wake-up a second or two earlier.
+      (function () {
+        var base = '%VITE_API_BASE_URL%';
+        if (base.charAt(0) === '%') base = 'https://bidverse-auction-platform.onrender.com/api';
+        base = base.replace(/\/+$/, '');
+        if (!/\/api$/.test(base)) base += '/api';
+        try { fetch(base + '/health', { mode: 'no-cors', cache: 'no-store' }).catch(function () {}); } catch (e) {}
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=IBM+Plex+Mono:wght@400;500&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet" />

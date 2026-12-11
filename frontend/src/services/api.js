@@ -4,17 +4,22 @@ import axios from 'axios';
  * Enterprise API Gateway Configuration
  * Defines institutional base URLs and global interceptors for secure resource allocation.
  */
-const API_URL = import.meta.env.VITE_API_BASE_URL || 
-  (import.meta.env.MODE === 'production' 
-    ? 'https://bidverse-auction-platform.onrender.com/api'
-    : '/api');
+const RAW_API_URL =
+  import.meta.env.VITE_API_BASE_URL ||
+  (import.meta.env.MODE === 'production' ? 'https://bidverse-auction-platform.onrender.com/api' : '/api');
+
+// Accept the API host with or without its /api suffix, so a dashboard value of
+// "https://…onrender.com" works as well as "https://…onrender.com/api".
+const TRIMMED = RAW_API_URL.replace(/\/+$/, '');
+const API_URL = /\/api$/.test(TRIMMED) ? TRIMMED : `${TRIMMED}/api`;
 
 const api = axios.create({
   baseURL: API_URL,
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 15000, // Institutional request timeout (15s)
+  // A sleeping free Render instance can take ~60 s to wake; GETs are retried below.
+  timeout: 30000,
 });
 
 /**
@@ -44,8 +49,17 @@ api.interceptors.request.use(
  */
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
-    const { response } = error;
+  async (error) => {
+    const { response, config } = error;
+
+    // Reads are safe to repeat: retry twice when the server is unreachable or
+    // still waking up (502/503/504 from Render's proxy), backing off each time.
+    const waking = !axios.isCancel(error) && (!response || [502, 503, 504].includes(response.status));
+    if (config && config.method === 'get' && waking && (config.__retries || 0) < 2) {
+      config.__retries = (config.__retries || 0) + 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000 * config.__retries));
+      return api(config);
+    }
 
     // Only an *existing* session that the server rejects counts as "expired".
     // A failed login attempt (wrong password) is also a 401 but has no token,

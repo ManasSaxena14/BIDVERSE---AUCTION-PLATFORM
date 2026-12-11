@@ -30,5 +30,7 @@ yarn-error.log*
 # Runtime
 pids
 *.pid
-*.seed
 *.pid.lock
+
+# Local browser-test output
+.playwright-mcp/

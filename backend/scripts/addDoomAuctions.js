@@ -7,7 +7,7 @@
  * Additive and idempotent: the seller is created only if missing, and lots
  * whose title already exists are skipped. Nothing is modified or deleted.
  * Dr Doom is a fictional demo seller; the account uses the same demo password
- * as the other seed accounts (see the header of utils/seed.js).
+ * as the other seed accounts (see the header of scripts/seed.js).
  */
 const fs = require('fs');
 const path = require('path');
@@ -22,7 +22,7 @@ const SELLER = { name: 'Dr Doom', email: 'dr.doom@latveria.example', role: 'auct
 const demoPassword = () => {
   const src = fs.readFileSync(path.join(__dirname, 'seed.js'), 'utf8');
   const m = src.match(/const PASSWORD = ['"]([^'"]+)/);
-  if (!m) throw new Error('Could not find the demo password in utils/seed.js');
+  if (!m) throw new Error('Could not find the demo password in scripts/seed.js');
   return m[1];
 };
 

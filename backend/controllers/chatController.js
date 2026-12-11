@@ -1,11 +1,13 @@
-const { Groq } = require('groq-sdk');
-
-// Created lazily: the SDK throws on construction when no key is configured,
-// which used to crash the entire server at boot for anyone without a Groq key.
+// Loaded and created lazily: the SDK is only needed once someone opens the
+// chat, so it stays off the startup path, and it throws on construction when
+// no key is configured.
 let groq = null;
 const getClient = () => {
   if (!process.env.GROQ_API_KEY) return null;
-  if (!groq) groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+  if (!groq) {
+    const { Groq } = require('groq-sdk');
+    groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+  }
   return groq;
 };
 

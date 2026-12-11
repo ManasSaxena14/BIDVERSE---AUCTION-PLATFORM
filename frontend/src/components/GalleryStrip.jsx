@@ -43,11 +43,8 @@ const GalleryStrip = ({ items = [] }) => {
     <section className="overflow-hidden py-20 lg:py-28" aria-labelledby="gallery-title">
       <Reveal className="wrap mb-10 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="flex items-center gap-3 text-[13px] text-champagne">
-            <span className="h-px w-8 bg-champagne/60" aria-hidden="true" />
-            On the floor
-          </p>
-          <h2 id="gallery-title" className="display mt-4 text-4xl sm:text-6xl">A walk through the rooms</h2>
+          
+          <h2 id="gallery-title" className="display text-4xl sm:text-6xl">A walk through the rooms</h2>
         </div>
         <p className="max-w-sm text-sm text-bone-3">Every lot open for bidding right now. Hover a row to stop it and pick one out.</p>
       </Reveal>

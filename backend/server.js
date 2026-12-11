@@ -10,6 +10,7 @@ const connectDB = require('./config/db');
 const errorHandler = require('./middleware/errorMiddleware');
 const ErrorResponse = require('./utils/errorResponse');
 const AuctionItem = require('./models/AuctionItem');
+const startKeepAlive = require('./utils/keepAlive');
 
 if (!process.env.JWT_SECRET) {
   console.error('[CONFIG] JWT_SECRET is not set. Refusing to start without it.');
@@ -24,6 +25,31 @@ const isProd = process.env.NODE_ENV === 'production';
 app.set('trust proxy', 1);
 
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+
+/**
+ * Liveness + database readiness, for Render's health check, the keep-alive
+ * pings and uptime monitors. It runs a real database ping, which also counts
+ * as activity on the free Atlas cluster. Registered before the rate limiter
+ * so monitors are never throttled.
+ */
+app.get('/api/health', async (req, res) => {
+  const states = ['disconnected', 'connected', 'connecting', 'disconnecting'];
+  let db = states[mongoose.connection.readyState] || 'unknown';
+  if (db === 'connected') {
+    try {
+      await mongoose.connection.db.admin().ping();
+    } catch {
+      db = 'unreachable';
+    }
+  }
+  res.set('Cache-Control', 'no-store');
+  res.status(db === 'connected' ? 200 : 503).json({
+    success: db === 'connected',
+    status: db === 'connected' ? 'ok' : 'degraded',
+    database: db,
+    uptime: Math.round(process.uptime())
+  });
+});
 
 /**
  * Rate limiting. A single-page app legitimately makes many reads per page, so
@@ -82,18 +108,6 @@ app.use('/api/commissions', require('./routes/commissionRoutes'));
 app.use('/api/reviews', require('./routes/reviewRoutes'));
 app.use('/api/chat', require('./routes/chatRoutes'));
 
-// Liveness + database readiness, for hosting platforms and monitoring.
-app.get('/api/health', (req, res) => {
-  const states = ['disconnected', 'connected', 'connecting', 'disconnecting'];
-  const db = states[mongoose.connection.readyState] || 'unknown';
-  res.status(db === 'connected' ? 200 : 503).json({
-    success: db === 'connected',
-    status: db === 'connected' ? 'ok' : 'degraded',
-    database: db,
-    uptime: Math.round(process.uptime())
-  });
-});
-
 app.get('/', (req, res) => {
   res.json({ message: 'BidVerse API', version: '1.0.0', status: 'Operational' });
 });
@@ -105,31 +119,37 @@ app.use((req, res) => {
 app.use(errorHandler);
 
 /**
- * Boot: database first, then HTTP, then the settlement scheduler.
+ * Boot, fastest first: open the port immediately so the platform can route
+ * traffic, and connect to the database in parallel. Queries issued before the
+ * connection is ready wait for it (Mongoose buffers them), and /api/health
+ * reports "connecting" until then. Settlement starts once the database is up.
  */
 const PORT = process.env.PORT || 6001;
 let server;
 let settlementTimer;
+let keepAliveTimer;
 
-const start = async () => {
-  await connectDB();
-
-  // Close expired auctions (and create their commission records) on a timer,
-  // so state is correct even when nobody is loading pages.
-  const settle = () =>
-    AuctionItem.updateExpiredItems().catch((err) => console.error('[SETTLEMENT]', err.message));
-  await settle();
-  settlementTimer = setInterval(settle, 60 * 1000);
-  settlementTimer.unref();
-
+const start = () => {
   server = app.listen(PORT, () => {
     console.log(`[SERVER] Listening on port ${PORT} (${process.env.NODE_ENV || 'development'})`);
+    keepAliveTimer = startKeepAlive();
+  });
+
+  connectDB().then(() => {
+    // Close expired auctions (and create their commission records) on a timer,
+    // so state is correct even when nobody is loading pages.
+    const settle = () =>
+      AuctionItem.updateExpiredItems().catch((err) => console.error('[SETTLEMENT]', err.message));
+    settle();
+    settlementTimer = setInterval(settle, 60 * 1000);
+    settlementTimer.unref();
   });
 };
 
 const shutdown = (signal) => {
   console.log(`[SERVER] ${signal} received, shutting down.`);
   clearInterval(settlementTimer);
+  clearInterval(keepAliveTimer);
   const done = () => mongoose.connection.close(false).finally(() => process.exit(0));
   if (server) server.close(done);
   else done();
