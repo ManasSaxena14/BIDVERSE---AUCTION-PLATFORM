@@ -51,7 +51,6 @@ const HeroShowcase = ({ items, loading }) => {
       <Link
         to={`/items/${item._id}`}
         className="group relative block aspect-[5/4] overflow-hidden rounded-2xl ring-1 ring-white/10"
-        aria-label={`${item.title}, current bid ${money(priceOf(item))}`}
       >
         <AnimatePresence initial={false} mode="sync">
           <motion.div
@@ -66,7 +65,7 @@ const HeroShowcase = ({ items, loading }) => {
               src={lots[index].resizable ? sharpSrc(src, 1280) : src}
               srcSet={lots[index].resizable ? srcSetFor(src, 2400) : undefined}
               sizes="(min-width: 1024px) 46vw, 92vw"
-              alt={item.title}
+              alt=""
               className="h-full w-full animate-kenburns object-cover"
               fetchpriority={index === 0 ? 'high' : 'auto'}
               decoding="async"

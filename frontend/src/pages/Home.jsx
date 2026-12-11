@@ -231,7 +231,7 @@ const Home = () => {
                   >
                     {active && <motion.span layoutId="cat-pill" className="absolute inset-0 rounded-full bg-champagne" transition={{ type: 'spring', duration: 0.45, bounce: 0.15 }} />}
                     <span className="relative">{cat}</span>
-                    <span className={`num relative text-xs ${active ? 'text-champagne-ink/70' : 'text-bone-4'}`}>{n}</span>
+                    <span className={`num relative text-xs ${active ? 'text-champagne-ink' : 'text-bone-4'}`}>{n}</span>
                   </button>
                 );
               })}

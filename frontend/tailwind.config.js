@@ -32,7 +32,7 @@ export default {
         bone: {
           DEFAULT: '#EDE8DF', // primary text
           2: '#A9A398', // supporting
-          3: '#7D776E', // metadata
+          3: '#958F85', // metadata (passes WCAG AA on every surface)
           4: '#5A554E', // disabled / faint
         },
         champagne: {
