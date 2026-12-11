@@ -40,7 +40,7 @@ const GalleryStrip = ({ items = [] }) => {
   const b = withPhotos.slice(half, half + 12);
 
   return (
-    <section className="overflow-hidden py-20 lg:py-28" aria-labelledby="gallery-title">
+    <section className="offscreen-lazy overflow-hidden py-20 lg:py-28" aria-labelledby="gallery-title">
       <Reveal className="wrap mb-10 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           
