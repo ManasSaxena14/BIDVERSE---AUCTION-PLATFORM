@@ -1,0 +1,11 @@
+# BidVerse
+
+> BidVerse is an online auction house for watches, jewelry, art, collectibles, fashion, antiques, cars and property. Every bid is public and every lot closes on time.
+
+The home page lists the live lots, the lot closing next and the top bidders. Browsing lots, placing bids, the leaderboard and profiles need a free account.
+
+## Pages
+
+- [Live auctions](https://bidverse-auction-platform.vercel.app/): the home page and every lot open for bidding
+- [Sign up](https://bidverse-auction-platform.vercel.app/signup): create a bidder or auctioneer account
+- [Sign in](https://bidverse-auction-platform.vercel.app/login): sign in to bid and to see lot details
