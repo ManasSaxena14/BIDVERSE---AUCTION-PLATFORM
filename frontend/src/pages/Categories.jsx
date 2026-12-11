@@ -84,7 +84,7 @@ const Categories = () => {
                     <Link to={`/category/${encodeURIComponent(cat.name)}`} onMouseMove={trackPointer} className="spotlight group relative flex h-full flex-col overflow-hidden p-6 transition-colors duration-300 hover:bg-ink-900 sm:p-8">
                       {covers[cat.name] && (
                         <>
-                          <SafeImage src={covers[cat.name]} alt="" sharp sharpWidth={900} loading="lazy" className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-[0.16] grayscale transition-all duration-700 ease-out group-hover:scale-105 group-hover:opacity-40 group-hover:grayscale-0" />
+                          <SafeImage src={covers[cat.name]} alt="" sharp sharpWidth={960} sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw" loading="lazy" className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-[0.16] grayscale transition-all duration-700 ease-out group-hover:scale-105 group-hover:opacity-40 group-hover:grayscale-0" />
                           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink-950 via-ink-950/70 to-ink-950/30" />
                         </>
                       )}

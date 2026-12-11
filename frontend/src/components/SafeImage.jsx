@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { sharpSrc } from '../lib/image';
+import { sharpSrc, srcSetFor } from '../lib/image';
 
 // Image hosts that no longer exist (the backend used to default to one).
 const DEAD_HOSTS = ['via.placeholder.com', 'placehold.it'];
@@ -12,20 +12,33 @@ const PLACEHOLDER = `data:image/svg+xml;utf8,${encodeURIComponent(
 const isUsable = (src) => Boolean(src) && !DEAD_HOSTS.some((host) => src.includes(host));
 
 /**
- * <img> that never shows a broken icon. With `sharp`, it first asks the
- * image's CDN for a large rendition and falls back to the stored URL.
+ * <img> that never shows a broken icon. With `sharp`, it asks the image's CDN
+ * for a rendition sized to the screen (srcset + `sizes`), up to `sharpWidth`,
+ * and falls back to the stored URL, then to a placeholder.
  */
-const SafeImage = ({ src, alt = '', className = '', onError, sharp = false, sharpWidth = 1600, ...rest }) => {
+const SafeImage = ({ src, alt = '', className = '', onError, sharp = false, sharpWidth = 1600, sizes = '100vw', ...rest }) => {
   const [stage, setStage] = useState(0); // 0: best, 1: original, 2: placeholder
   useEffect(() => setStage(0), [src]);
   const hi = sharp ? sharpSrc(src, sharpWidth) : src;
+  const srcSet = sharp && stage === 0 ? srcSetFor(src, sharpWidth) : '';
   const url = !isUsable(src) || stage === 2 ? PLACEHOLDER : stage === 0 ? hi : src;
   const handleError = (e) => {
     setStage((s) => (s === 0 && hi !== src ? 1 : 2));
     onError?.(e);
   };
-  // eslint-disable-next-line jsx-a11y/alt-text
-  return <img src={url} alt={alt} className={className} decoding="async" onError={handleError} {...rest} />;
+  return (
+    // eslint-disable-next-line jsx-a11y/alt-text
+    <img
+      src={url}
+      srcSet={srcSet || undefined}
+      sizes={srcSet ? sizes : undefined}
+      alt={alt}
+      className={className}
+      decoding="async"
+      onError={handleError}
+      {...rest}
+    />
+  );
 };
 
 export default SafeImage;

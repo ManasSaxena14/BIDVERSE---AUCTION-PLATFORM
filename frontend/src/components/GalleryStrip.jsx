@@ -11,7 +11,7 @@ const Tile = ({ item, hidden }) => (
     aria-hidden={hidden || undefined}
     className="group relative block h-56 w-[19rem] shrink-0 overflow-hidden rounded-xl border border-line sm:h-64 sm:w-[22rem]"
   >
-    <SafeImage src={item.image} alt={hidden ? '' : item.title} sharp sharpWidth={900} loading="lazy" className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.06]" />
+    <SafeImage src={item.image} alt={hidden ? '' : item.title} sharp sharpWidth={960} sizes="(min-width: 640px) 352px, 304px" loading="lazy" className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.06]" />
     <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink-950/90 via-ink-950/10 to-transparent opacity-70 transition-opacity duration-300 group-hover:opacity-100" />
     <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-4 transition-transform duration-300 ease-out group-hover:-translate-y-1">
       <p className="display line-clamp-1 text-lg text-bone">{item.title}</p>
