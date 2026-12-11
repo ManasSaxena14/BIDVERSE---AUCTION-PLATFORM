@@ -1,12 +1,23 @@
 import { useEffect, useState } from 'react';
-import { sharpSrc, measureImage } from '../lib/image';
+import { isResizable, sharpSrc, measureImage } from '../lib/image';
 
 /**
- * Picks the lots whose photographs are actually sharp enough to fill a hero.
- * Each candidate's best available URL is measured once; lots under `minWidth`
- * pixels are skipped, so a 360px thumbnail is never blown up to 700px.
+ * Picks the lots whose photographs are sharp enough to fill a hero, keeping
+ * the order they were given in (highest price first).
+ *
+ * Lots are taken in order. Photos on hosts that resize on request are sharp
+ * at any size, so they are picked without downloading anything; other photos
+ * are measured, and only until the slots are filled, so the page never
+ * downloads a pile of full-size images it will not show.
  */
 const cache = new Map();
+const widthOf = (url) => {
+  if (!cache.has(url)) {
+    const hi = sharpSrc(url, 1800);
+    cache.set(url, measureImage(hi).then(async (w) => (w ? { src: hi, w } : { src: url, w: await measureImage(url) })));
+  }
+  return cache.get(url);
+};
 
 const useSharpLots = (items, { count = 4, minWidth = 1000, pool = 14 } = {}) => {
   const [lots, setLots] = useState(null);
@@ -19,28 +30,27 @@ const useSharpLots = (items, { count = 4, minWidth = 1000, pool = 14 } = {}) => 
       setLots([]);
       return undefined;
     }
+
     // Measuring takes a moment: keep showing the current slides, or the
     // skeleton on first run, never a false "nothing live".
     setLots((prev) => (prev && prev.length ? prev : null));
-    Promise.all(
-      candidates.map(async (item) => {
-        const hi = sharpSrc(item.image);
-        const k = hi;
-        if (!cache.has(k)) {
-          cache.set(
-            k,
-            measureImage(hi).then(async (w) => (w ? { src: hi, w } : { src: item.image, w: await measureImage(item.image) })),
-          );
+    (async () => {
+      const picked = [];
+      const fallback = [];
+      for (const item of candidates) {
+        if (picked.length >= count) break;
+        if (isResizable(item.image)) {
+          picked.push({ item, src: item.image, resizable: true });
+          continue;
         }
-        const best = await cache.get(k);
-        return { item, ...best };
-      }),
-    ).then((measured) => {
+        const m = await widthOf(item.image);
+        if (cancelled) return;
+        if (m.w >= minWidth) picked.push({ item, src: m.src });
+        else fallback.push({ item, src: m.src, w: m.w });
+      }
       if (cancelled) return;
-      const sharp = measured.filter((m) => m.w >= minWidth);
-      const pick = (sharp.length ? sharp : [...measured].sort((a, b) => b.w - a.w)).slice(0, count);
-      setLots(pick);
-    });
+      setLots(picked.length ? picked : fallback.sort((a, b) => b.w - a.w).slice(0, count));
+    })();
     return () => {
       cancelled = true;
     };
