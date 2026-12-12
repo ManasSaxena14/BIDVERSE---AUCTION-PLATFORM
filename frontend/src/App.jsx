@@ -10,6 +10,7 @@ import ErrorBoundary from './components/ErrorBoundary';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import Toast from './components/Toast';
+import ServerWakeNotice from './components/ServerWakeNotice';
 import Chatbot from './components/Chatbot';
 import ProtectedRoute from './components/ProtectedRoute';
 import PageTransition from './components/fx/PageTransition';
@@ -140,6 +141,7 @@ function App() {
                     </main>
                     <Footer />
                     <Toast />
+                    <ServerWakeNotice />
                     <Chatbot />
                   </div>
                 </ToastProvider>
