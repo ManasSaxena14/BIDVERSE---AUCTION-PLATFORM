@@ -10,7 +10,6 @@ const connectDB = require('./config/db');
 const errorHandler = require('./middleware/errorMiddleware');
 const ErrorResponse = require('./utils/errorResponse');
 const AuctionItem = require('./models/AuctionItem');
-const startKeepAlive = require('./utils/keepAlive');
 
 if (!process.env.JWT_SECRET) {
   console.error('[CONFIG] JWT_SECRET is not set. Refusing to start without it.');
@@ -27,10 +26,10 @@ app.set('trust proxy', 1);
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 
 /**
- * Liveness + database readiness, for Render's health check, the keep-alive
- * pings and uptime monitors. It runs a real database ping, which also counts
- * as activity on the free Atlas cluster. Registered before the rate limiter
- * so monitors are never throttled.
+ * Liveness + database readiness, for Render's health check and the wake-up
+ * request the site sends when it opens. It runs a real database ping, so the
+ * first visitor also warms the database connection. Registered before the
+ * rate limiter so it is never throttled.
  */
 app.get('/api/health', async (req, res) => {
   const states = ['disconnected', 'connected', 'connecting', 'disconnecting'];
@@ -127,12 +126,10 @@ app.use(errorHandler);
 const PORT = process.env.PORT || 6001;
 let server;
 let settlementTimer;
-let keepAliveTimer;
 
 const start = () => {
   server = app.listen(PORT, () => {
     console.log(`[SERVER] Listening on port ${PORT} (${process.env.NODE_ENV || 'development'})`);
-    keepAliveTimer = startKeepAlive();
   });
 
   connectDB().then(() => {
@@ -149,7 +146,6 @@ const start = () => {
 const shutdown = (signal) => {
   console.log(`[SERVER] ${signal} received, shutting down.`);
   clearInterval(settlementTimer);
-  clearInterval(keepAliveTimer);
   const done = () => mongoose.connection.close(false).finally(() => process.exit(0));
   if (server) server.close(done);
   else done();
