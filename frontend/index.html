@@ -2,6 +2,47 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      // Wake the backend the moment someone opens the site. The free Render
+      // instance sleeps when nobody uses it, and takes up to a minute to start;
+      // this asks it to start while the page is still downloading, instead of
+      // waiting for the app's first data request. Nothing pings it otherwise.
+      (function () {
+        var base = '%VITE_API_BASE_URL%';
+        if (base.charAt(0) === '%') base = 'https://bidverse-auction-platform.onrender.com/api';
+        base = base.replace(/\/+$/, '');
+        if (!/\/api$/.test(base)) base += '/api';
+        var health = base + '/health?source=open';
+
+        // Open the connection (DNS, TLS) straight away.
+        try {
+          var link = document.createElement('link');
+          link.rel = 'preconnect';
+          link.href = new URL(base, location.href).origin;
+          link.crossOrigin = '';
+          document.head.appendChild(link);
+        } catch (e) {}
+
+        // Ask until it answers: a waking instance can drop the first request.
+        // (no-cors: we only need the server to answer, not to read the reply.)
+        var wake = function (tries) {
+          if (!window.fetch) return;
+          fetch(health, { mode: 'no-cors', cache: 'no-store' })
+            .catch(function () {
+              if (tries > 1) setTimeout(function () { wake(tries - 1); }, 3000);
+            });
+        };
+        wake(5);
+
+        // A visitor who left the tab open for a long time may come back to a
+        // sleeping backend: wake it again when they return.
+        var hiddenAt = 0;
+        document.addEventListener('visibilitychange', function () {
+          if (document.hidden) hiddenAt = Date.now();
+          else if (hiddenAt && Date.now() - hiddenAt > 10 * 60 * 1000) wake(5);
+        });
+      })();
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="BidVerse is an online auction house for watches, jewelry, art, collectibles and property. Every bid is public and every lot closes on time." />
     <meta name="keywords" content="auction, bidding, premium, online marketplace, BidVerse" />
@@ -15,17 +56,6 @@
     <meta property="og:description" content="Bid on exclusive items, track live auctions, and compete on the leaderboard." />
     <meta property="og:image" content="/icon-512.png" />
     <meta property="og:type" content="website" />
-    <script>
-      // Wake the API while the app bundle downloads: free hosting can be asleep,
-      // and this request starts its wake-up a second or two earlier.
-      (function () {
-        var base = '%VITE_API_BASE_URL%';
-        if (base.charAt(0) === '%') base = 'https://bidverse-auction-platform.onrender.com/api';
-        base = base.replace(/\/+$/, '');
-        if (!/\/api$/.test(base)) base += '/api';
-        try { fetch(base + '/health', { mode: 'no-cors', cache: 'no-store' }).catch(function () {}); } catch (e) {}
-      })();
-    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <!-- Fonts load without holding up the first paint (they already swap in). -->
