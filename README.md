@@ -453,6 +453,7 @@ The backend is not kept running around the clock. A free Render web service slee
 | Wake on return | same script | If the visitor comes back to a tab left in the background for more than 10 minutes, it calls `/api/health` again. |
 | Fast boot | `backend/server.js` | The server opens its port first and connects to MongoDB in parallel; `groq-sdk` loads only when the chat is used. |
 | Patient requests | `frontend/src/services/api.js` | Page data requests wait up to 30 s and are retried twice on 502–504 or network errors, so the first visitor sees the lots once the server is up instead of an error. |
+| Starting notice | `frontend/src/lib/serverStatus.js`, `components/ServerWakeNotice.jsx` | If someone signs in, bids or loads data while the backend is still starting (no reply after 5 s, and none in the last 10 minutes), a notice says the server is starting and the request will go through on its own. When the backend answers it changes to "The server is ready." for 4 s. When the backend is already awake, nothing is shown. Sign-in and other writes are re-sent automatically if Render's proxy answers 502–504 while the backend starts. |
 
 `/api/health` also pings the database, so the first visitor warms the Atlas connection too. Nothing pings the backend on a schedule, so it uses free instance hours only while people are using the site.
 

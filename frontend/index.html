@@ -28,6 +28,11 @@
         var wake = function (tries) {
           if (!window.fetch) return;
           fetch(health, { mode: 'no-cors', cache: 'no-store' })
+            .then(function () {
+              // Tell the app the backend is up (see src/lib/serverStatus.js).
+              window.__bvApiAnsweredAt = Date.now();
+              window.dispatchEvent(new Event('bv:api-answered'));
+            })
             .catch(function () {
               if (tries > 1) setTimeout(function () { wake(tries - 1); }, 3000);
             });
