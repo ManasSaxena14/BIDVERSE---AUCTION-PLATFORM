@@ -66,10 +66,9 @@ BidVerse orchestrates the complete auction lifecycle — from asset listing and 
 
 ```
 .
-├── .github/workflows/keep-alive.yml   Pings the API every 10 min (free-tier keep-alive)
 ├── render.yaml                        Render blueprint for the API
 ├── backend/                           Express API (deployed to Render)
-│   ├── server.js                      App setup, health check, settlement + keep-alive timers
+│   ├── server.js                      App setup, health check, settlement timer
 │   ├── config/  controllers/  middleware/  models/  routes/  utils/
 │   ├── scripts/                       Seeders (npm run seed, seed:premium, seed:doom)
 │   └── .env.example                   Every backend setting, documented
@@ -94,7 +93,7 @@ BidVerse orchestrates the complete auction lifecycle — from asset listing and 
 | **Controllers** | `controllers/` | Isolated business logic per domain (8 controllers) |
 | **Routes** | `routes/` | RESTful endpoint definitions with middleware chaining (7 route modules) |
 | **Middleware** | `middleware/` | JWT authentication, RBAC authorization, input validation, error handling |
-| **Utilities** | `utils/` | Error response class, user serializer, regex helper, keep-alive pinger |
+| **Utilities** | `utils/` | Error response class, user serializer, regex helper |
 | **Scripts** | `scripts/` | Database seeders: demo data, premium lots, the Dr Doom collection |
 
 ### Frontend — Component-Driven SPA
@@ -433,7 +432,6 @@ Root directory: `backend` | Build: `npm ci --omit=dev` | Start: `npm start`
 | `JWT_SECRET` | Long random string. Keep stable — rotating it signs all users out immediately. |
 | `ALLOWED_ORIGINS` | Comma-separated frontend origins, e.g. `https://bidverse-auction-platform.vercel.app` |
 | `GROQ_API_KEY` | Optional — enables the AI concierge. |
-| `KEEP_ALIVE` / `KEEP_ALIVE_INTERVAL_MIN` | `true` / `10`. The server pings its own `RENDER_EXTERNAL_URL` so the free instance never idles out. |
 
 ### Frontend — Vercel
 
@@ -445,26 +443,26 @@ Root directory: `frontend` | Framework: Vite | Output directory: `dist`
 
 After deploying, verify the backend is healthy at `https://<api>/api/health` (expect `"database": "connected"`), then load the site, sign in, and place a bid. Optionally run `npm run seed:premium` and `npm run seed:doom` once to populate the curated premium lots.
 
-### Keeping the free tier awake
+### Waking the backend when someone opens the site
 
-A free Render web service sleeps after 15 minutes without traffic, and the next visitor waits 20–60 seconds while it wakes. Three layers keep it awake around the clock:
+The backend is not kept running around the clock. A free Render web service sleeps after 15 minutes without traffic and takes up to about a minute to start again, so BidVerse wakes it on demand:
 
-| Layer | Where | What it does |
+| Step | Where | What it does |
 |:---|:---|:---|
-| Self-ping | `backend/utils/keepAlive.js` | Every 10 minutes the server calls its own public `/api/health`. Render counts this as traffic, so the idle timer never reaches 15 minutes. It cannot wake an instance that is already asleep. |
-| GitHub Actions | `.github/workflows/keep-alive.yml` | Every 10 minutes, from GitHub's servers, with retries long enough to wake a sleeping instance (after a redeploy or a crash). Free for public repositories. GitHub can delay scheduled runs, and pauses them after 60 days without a commit; re-enable them on the Actions tab. |
-| UptimeRobot (recommended, set up once by hand) | [uptimerobot.com](https://uptimerobot.com) | Free plan: 50 monitors at 5-minute intervals, plus an email if the API goes down. Create an HTTP(s) monitor for `https://bidverse-auction-platform.onrender.com/api/health` with a 5-minute interval. |
+| Wake on open | inline script at the top of `frontend/index.html` | The moment the page starts loading, it opens a connection to the API and calls `/api/health`, before the app's JavaScript has even downloaded. It retries up to 5 times if the waking server drops the request. |
+| Wake on return | same script | If the visitor comes back to a tab left in the background for more than 10 minutes, it calls `/api/health` again. |
+| Fast boot | `backend/server.js` | The server opens its port first and connects to MongoDB in parallel; `groq-sdk` loads only when the chat is used. |
+| Patient requests | `frontend/src/services/api.js` | Page data requests wait up to 30 s and are retried twice on 502–504 or network errors, so the first visitor sees the lots once the server is up instead of an error. |
 
-Every ping hits `/api/health`, which also runs a database ping, so the free Atlas cluster always sees activity.
+`/api/health` also pings the database, so the first visitor warms the Atlas connection too. Nothing pings the backend on a schedule, so it uses free instance hours only while people are using the site.
 
-**Staying inside the free limits**
+**Free limits**
 
 | Service | Free limit | How BidVerse fits |
 |:---|:---|:---|
-| Render web service | 750 instance hours per workspace per month | One always-on service uses at most 744 hours (a 31-day month). Keep only this one free service awake: a second always-on free service in the same workspace would run out of hours before the month ends. |
-| MongoDB Atlas M0 | 512 MB storage, shared cluster | Stays active through the health-check pings; the connection pool is capped at 10. |
+| Render web service | 750 instance hours per workspace per month | The service runs only while people use the site, then sleeps. |
+| MongoDB Atlas M0 | 512 MB storage, shared cluster | The connection pool is capped at 10. |
 | Vercel Hobby | Static hosting | The frontend is static files, so it never sleeps; hashed assets are cached for a year. |
-| GitHub Actions | Unlimited minutes on public repositories | About 4,300 short runs a month. If the repository is made private, the 2,000 free minutes would not cover a 10-minute schedule; switch it to every 20 minutes or rely on UptimeRobot. |
 | Groq | Free API tier with rate limits | The chat endpoint has its own rate limit (40 requests per 15 minutes per IP in production). |
 
 The frontend also retries page data twice when the API is unreachable or answering 502–504, so a visitor who arrives during a cold start sees the lots instead of an error.
@@ -573,9 +571,6 @@ curl -X POST http://localhost:6001/api/items \
 | `COMMISSION_RATE` | Platform commission percentage | No | `10` |
 | `RATE_LIMIT_MAX` | Max requests per 15 min per IP | No | `600` |
 | `ALLOWED_ORIGINS` | Comma-separated CORS whitelist | No | `http://localhost:3000` |
-| `KEEP_ALIVE` | Set `false` to turn off the self-ping | No | `true` |
-| `KEEP_ALIVE_INTERVAL_MIN` | Minutes between self-pings (1–14) | No | `10` |
-| `KEEP_ALIVE_URL` | Public API URL to ping when not on Render (Render sets `RENDER_EXTERNAL_URL` itself) | No | — |
 
 All of these are documented in `backend/.env.example`; copy it to `.env` to start.
 
@@ -612,7 +607,7 @@ See `frontend/.env.example`.
 
 | Symptom | Resolution |
 |:---|:---|
-| First request takes 20–60 s | The free Render instance was asleep. Check the keep-alive workflow on the Actions tab and add the UptimeRobot monitor (see Keeping the free tier awake). |
+| First request takes 20–60 s | The free Render instance was asleep; opening the site wakes it, and it is ready within about a minute (see Waking the backend when someone opens the site). |
 | MongoDB connection error | Verify `MONGO_URI` in `.env`, ensure your IP is whitelisted in Atlas Network Access, and confirm credentials. |
 | JWT token expired | Re-authenticate via `POST /api/auth/login`. Tokens expire after 30 days. |
 | 403 Permission Denied | Verify the user's role matches the endpoint requirements and that the user owns the target resource. |
