@@ -5,6 +5,7 @@ import { Bell, Gavel, TrendingUp, Clock, Trophy, AlertTriangle, CheckCircle2 } f
 import { authService } from '../services';
 import { useAuth } from '../context/AuthContext';
 import { relativeTime } from '../lib/format';
+import { onReturn, shouldRefresh } from '../lib/activity';
 
 const POLL_MS = 60 * 1000;
 
@@ -52,8 +53,12 @@ const NotificationDropdown = () => {
       setLastSeen(0);
     }
     load();
-    const timer = setInterval(() => !document.hidden && load(), POLL_MS);
-    return () => clearInterval(timer);
+    const timer = setInterval(() => shouldRefresh() && load(), POLL_MS);
+    const stopListening = onReturn(load);
+    return () => {
+      clearInterval(timer);
+      stopListening();
+    };
   }, [userId, load]);
 
   useEffect(() => {

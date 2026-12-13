@@ -17,6 +17,7 @@ import StatusChip from '../components/ui/StatusChip';
 import EmptyState from '../components/ui/EmptyState';
 import AnimatedNumber from '../components/fx/AnimatedNumber';
 import { money, bidSteps, changeFromOpen } from '../lib/format';
+import { onReturn, shouldRefresh } from '../lib/activity';
 
 const REFRESH_MS = 15000;
 
@@ -70,8 +71,13 @@ const ItemDetails = () => {
   // Keep the floor honest: refresh a live lot while the tab is visible.
   useEffect(() => {
     if (!isActive) return undefined;
-    const timer = setInterval(() => !document.hidden && loadItem({ silent: true }), REFRESH_MS);
-    return () => clearInterval(timer);
+    const refresh = () => loadItem({ silent: true });
+    const timer = setInterval(() => shouldRefresh() && refresh(), REFRESH_MS);
+    const stopListening = onReturn(refresh);
+    return () => {
+      clearInterval(timer);
+      stopListening();
+    };
   }, [isActive, loadItem]);
 
   const handlePlaceBid = async (bidData) => {
