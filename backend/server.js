@@ -32,7 +32,13 @@ app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
  */
 app.get('/api/live', (req, res) => {
   res.set('Cache-Control', 'no-store');
-  res.json({ success: true, status: 'ok', uptime: Math.round(process.uptime()) });
+  res.json({
+    success: true,
+    status: 'ok',
+    uptime: Math.round(process.uptime()),
+    // Render sets this to the deployed commit; the monthly redeploy job reads it
+    commit: process.env.RENDER_GIT_COMMIT || null
+  });
 });
 
 /**
