@@ -19,7 +19,11 @@ const connectDB = async () => {
       autoIndex: true,
       serverSelectionTimeoutMS: 10000,
       // The free M0 cluster allows 500 connections; one small pool is plenty.
-      maxPoolSize: 10
+      maxPoolSize: 10,
+      // The driver checks each of the cluster's servers this often, around the clock. The
+      // default of 10 s adds steady traffic to a remote database the host bills for; a failed
+      // query still makes it look again at once.
+      heartbeatFrequencyMS: 60 * 1000
     });
     console.log(`[DATABASE] Connected: ${conn.connection.host}/${conn.connection.name}`);
     return conn;

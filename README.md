@@ -303,7 +303,7 @@ Five Mongoose schemas with validation, hooks, and indexing:
 ## API Reference
 
 > **Base URL:** `/api`  
-> **Health check:** `GET /api/health` — returns liveness status and database readiness.
+> **Health checks:** `GET /api/live` returns liveness only, with no database call; Render's health check uses it. `GET /api/health` also reports database readiness, with a real ping at most once a minute.
 
 ### Authentication (`/api/auth`)
 
@@ -419,7 +419,7 @@ Settlements are created automatically when an auction with at least one bid clos
 
 ## Deployment
 
-The repository ships with ready-made hosting configuration: `frontend/vercel.json` (SPA rewrites, immutable caching for hashed assets, and security headers) and `render.yaml` (Render blueprint with a `/api/health` health check). Both packages pin Node `>=18.18`.
+The repository ships with ready-made hosting configuration: `frontend/vercel.json` (SPA rewrites, immutable caching for hashed assets, and security headers) and `render.yaml` (Render blueprint with a `/api/live` health check). Both packages pin Node `>=18.18`.
 
 ### Backend — Render
 
@@ -456,6 +456,8 @@ The backend is not kept running around the clock. A free Render web service slee
 | Starting notice | `frontend/src/lib/serverStatus.js`, `components/ServerWakeNotice.jsx` | If someone signs in, bids or loads data while the backend is still starting (no reply after 5 s, and none in the last 10 minutes), a notice says the server is starting and the request will go through on its own. When the backend answers it changes to "The server is ready." for 4 s. When the backend is already awake, nothing is shown. Sign-in and other writes are re-sent automatically if Render's proxy answers 502–504 while the backend starts. |
 
 `/api/health` also pings the database, so the first visitor warms the Atlas connection too. Nothing pings the backend on a schedule, so it uses free instance hours only while people are using the site.
+
+While awake, the backend keeps its own traffic to the database low, because Atlas is hosted outside Render and Render's free plan counts outgoing data: Render's health check uses `/api/live`, which never touches the database; `/api/health` pings at most once a minute; the driver checks the cluster every 60 seconds instead of every 10; and the settlement backstop runs every 10 minutes, since every page and bid closes ended auctions itself first.
 
 **Free limits**
 

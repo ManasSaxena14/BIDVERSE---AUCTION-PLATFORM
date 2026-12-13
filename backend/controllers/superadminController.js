@@ -17,6 +17,8 @@ const getPlatformStats = asyncHandler(async (req, res, next) => {
   const totalAuctioneers = await User.countDocuments({ role: 'auctioneer' });
   const totalSuperadmins = await User.countDocuments({ role: 'superadmin' });
 
+  // Settlement runs only now and then, so close auctions that have ended before counting
+  await AuctionItem.updateExpiredItems();
   const totalItems = await AuctionItem.countDocuments();
   const activeItems = await AuctionItem.countDocuments({ status: 'active' });
   const closedItems = await AuctionItem.countDocuments({ status: 'closed' });

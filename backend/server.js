@@ -26,20 +26,37 @@ app.set('trust proxy', 1);
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 
 /**
- * Liveness + database readiness, for Render's health check and the wake-up
- * request the site sends when it opens. It runs a real database ping, so the
- * first visitor also warms the database connection. Registered before the
- * rate limiter so it is never throttled.
+ * Liveness only, for Render's health check. Render calls it every few seconds
+ * while the server is awake, and the database is hosted elsewhere, so it must
+ * not touch the database: that traffic counts against the free monthly data.
  */
+app.get('/api/live', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ success: true, status: 'ok', uptime: Math.round(process.uptime()) });
+});
+
+/**
+ * Database readiness, for the wake-up request the site sends when it opens.
+ * The first call after a wake runs a real ping, so the first visitor also warms
+ * the database connection. After that the answer is reused for a minute, so a
+ * health checker still pointed here cannot keep the database busy. Registered
+ * before the rate limiter so it is never throttled.
+ */
+const PING_REUSE_MS = 60 * 1000;
+let lastPing = { at: 0, ok: false };
 app.get('/api/health', async (req, res) => {
   const states = ['disconnected', 'connected', 'connecting', 'disconnecting'];
   let db = states[mongoose.connection.readyState] || 'unknown';
   if (db === 'connected') {
-    try {
-      await mongoose.connection.db.admin().ping();
-    } catch {
-      db = 'unreachable';
+    if (Date.now() - lastPing.at > PING_REUSE_MS || !lastPing.ok) {
+      try {
+        await mongoose.connection.db.admin().ping();
+        lastPing = { at: Date.now(), ok: true };
+      } catch {
+        lastPing = { at: Date.now(), ok: false };
+      }
     }
+    if (!lastPing.ok) db = 'unreachable';
   }
   res.set('Cache-Control', 'no-store');
   res.status(db === 'connected' ? 200 : 503).json({
@@ -134,11 +151,13 @@ const start = () => {
 
   connectDB().then(() => {
     // Close expired auctions (and create their commission records) on a timer,
-    // so state is correct even when nobody is loading pages.
+    // so state is correct even when nobody is loading pages. Every page and
+    // bid that reads auctions closes expired ones first, so this is only a
+    // backstop and can be slow; each run is a query to the remote database.
     const settle = () =>
       AuctionItem.updateExpiredItems().catch((err) => console.error('[SETTLEMENT]', err.message));
     settle();
-    settlementTimer = setInterval(settle, 60 * 1000);
+    settlementTimer = setInterval(settle, 10 * 60 * 1000);
     settlementTimer.unref();
   });
 };
