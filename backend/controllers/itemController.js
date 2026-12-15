@@ -23,7 +23,7 @@ const createItem = asyncHandler(async (req, res, next) => {
     createdBy: req.user._id
   });
 
-  const populatedItem = await AuctionItem.findById(item._id).populate('createdBy', 'name email');
+  const populatedItem = await AuctionItem.findById(item._id).populate('createdBy', 'name');
 
   res.status(201).json({
     success: true,
@@ -135,10 +135,17 @@ const getItems = asyncHandler(async (req, res, next) => {
       }
     },
     
-    // Project only needed fields from createdBy
+    // This list is public: expose the seller's name only, never the email or
+    // any other account field
     {
-      $project: {
-        'createdBy.password': 0
+      $addFields: {
+        createdBy: {
+          $cond: [
+            { $ifNull: ['$createdBy._id', false] },
+            { _id: '$createdBy._id', name: '$createdBy.name' },
+            '$$REMOVE'
+          ]
+        }
       }
     }
   ]);
@@ -190,10 +197,10 @@ const getItemById = asyncHandler(async (req, res, next) => {
     return next(new ErrorResponse('Asset Intelligence Failure: Specified identifier not found.', 404));
   }
 
-  await item.populate('createdBy', 'name email');
+  await item.populate('createdBy', 'name');
 
   const bids = await Bid.find({ item: req.params.id })
-    .populate('user', 'name email')
+    .populate('user', 'name')
     .sort({ amount: -1 });
 
   // Highest bid on a closed auction is the winner.
@@ -249,7 +256,7 @@ const updateItem = asyncHandler(async (req, res, next) => {
     await AuctionItem.settleItems([item._id]);
   }
 
-  const updatedItem = await AuctionItem.findById(item._id).populate('createdBy', 'name email');
+  const updatedItem = await AuctionItem.findById(item._id).populate('createdBy', 'name');
 
   res.status(200).json({
     success: true,

@@ -62,9 +62,9 @@ const createReview = asyncHandler(async (req, res, next) => {
   });
 
   await review.populate([
-    { path: 'reviewerId', select: 'name email' },
+    { path: 'reviewerId', select: 'name' },
     { path: 'auctionId', select: 'title' },
-    { path: 'auctioneerId', select: 'name email' }
+    { path: 'auctioneerId', select: 'name' }
   ]);
 
   res.status(201).json({
@@ -89,9 +89,9 @@ const getReviewsByAuction = asyncHandler(async (req, res, next) => {
 
   const reviews = await Review.find({ auctionId })
     .populate([
-      { path: 'reviewerId', select: 'name email' },
+      { path: 'reviewerId', select: 'name' },
       { path: 'auctionId', select: 'title' },
-      { path: 'auctioneerId', select: 'name email' }
+      { path: 'auctioneerId', select: 'name' }
     ])
     .sort({ createdAt: -1 }); 
 

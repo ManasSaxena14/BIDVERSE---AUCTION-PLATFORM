@@ -24,7 +24,7 @@ const placeBid = async ({ userId, itemId, amount }) => {
       startingPrice: { $lte: amount }
     },
     { $set: { currentBid: amount } },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   if (!raised) {
@@ -45,7 +45,7 @@ const placeBid = async ({ userId, itemId, amount }) => {
     return await Bid.findOneAndUpdate(
       { user: userId, item: itemId },
       { $set: { amount, updatedAt: now }, $setOnInsert: { createdAt: now } },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
     );
   } catch (error) {
     await AuctionItem.updateCurrentBid(itemId); // roll the price back to the true highest bid
@@ -54,7 +54,7 @@ const placeBid = async ({ userId, itemId, amount }) => {
 };
 
 const populateBid = (id) =>
-  Bid.findById(id).populate('user', 'name email').populate('item', 'title currentBid');
+  Bid.findById(id).populate('user', 'name').populate('item', 'title currentBid');
 
 /**
  * @desc    Propose new capital allocation (Create Bid)
@@ -111,7 +111,7 @@ const getBids = asyncHandler(async (req, res, next) => {
   const skip = (pageNum - 1) * limitNum;
 
   const bids = await Bid.find(query)
-    .populate('user', 'name email')
+    .populate('user', 'name')
     .populate('item', 'title currentBid status endDate')
     .sort(sortOption)
     .skip(skip)

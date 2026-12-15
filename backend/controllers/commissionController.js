@@ -23,8 +23,8 @@ const getCommissions = asyncHandler(async (req, res, next) => {
 
   const commissions = await Commission.find(query)
     .populate('auctionItem', 'title')
-    .populate('seller', 'name email')
-    .populate('winner', 'name email')
+    .populate('seller', 'name')
+    .populate('winner', 'name')
     .sort({ createdAt: -1 });
 
   const totalCommission = commissions.reduce((sum, c) => sum + c.commissionAmount, 0);
@@ -66,8 +66,8 @@ const updateCommissionStatus = asyncHandler(async (req, res, next) => {
 
   const updatedCommission = await Commission.findById(commission._id)
     .populate('auctionItem', 'title')
-    .populate('seller', 'name email')
-    .populate('winner', 'name email');
+    .populate('seller', 'name')
+    .populate('winner', 'name');
 
   res.status(200).json({
     success: true,
