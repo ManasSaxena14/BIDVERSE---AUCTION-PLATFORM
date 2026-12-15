@@ -4,7 +4,7 @@
 
   [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
   [![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)](https://reactjs.org/)
-  [![Node.js](https://img.shields.io/badge/Node.js-18+-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+  [![Node.js](https://img.shields.io/badge/Node.js-20+-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
   [![MongoDB](https://img.shields.io/badge/MongoDB-Atlas-47A248?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
   [![Tailwind CSS](https://img.shields.io/badge/Tailwind-3.0-38B2AC?logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
 </div>
@@ -189,7 +189,7 @@ BIDVERSE---AUCTION-PLATFORM/
 | **Data Visualization** | Recharts (AreaChart, PieChart, BarChart) |
 | **Icon System** | Lucide React |
 | **Utility Libraries** | date-fns, clsx |
-| **Backend Runtime** | Node.js v18+ |
+| **Backend Runtime** | Node.js v20.19+ |
 | **Backend Framework** | Express.js 4 (modular MVC) |
 | **Database** | MongoDB Atlas (Mongoose 8 ODM) |
 | **AI Integration** | Groq SDK — llama-3.3-70b-versatile |
@@ -419,7 +419,7 @@ Settlements are created automatically when an auction with at least one bid clos
 
 ## Deployment
 
-The repository ships with ready-made hosting configuration: `frontend/vercel.json` (SPA rewrites, immutable caching for hashed assets, and security headers) and `render.yaml` (Render blueprint with a `/api/live` health check). Both packages pin Node `>=18.18`.
+The repository ships with ready-made hosting configuration: `frontend/vercel.json` (SPA rewrites, immutable caching for hashed assets, and security headers) and `render.yaml` (Render blueprint with a `/api/live` health check). The backend needs Node `>=20.19`; the frontend needs `>=18.18`.
 
 ### Backend — Render
 
@@ -476,7 +476,7 @@ The frontend also retries page data twice when the API is unreachable or answeri
 
 ### Prerequisites
 
-- Node.js v18+ and npm
+- Node.js v20.19+ and npm
 - MongoDB — a free [Atlas](https://www.mongodb.com/atlas) cluster or a local `mongod` instance
 - Groq API Key ([console.groq.com](https://console.groq.com)) — optional; required only to enable the AI concierge
 

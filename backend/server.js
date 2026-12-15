@@ -2,6 +2,7 @@ const dotenv = require('dotenv');
 dotenv.config();
 
 const express = require('express');
+const compression = require('compression');
 const cors = require('cors');
 const helmet = require('helmet');
 const mongoose = require('mongoose');
@@ -25,13 +26,20 @@ app.set('trust proxy', 1);
 
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 
+// Render's free plan counts outgoing data each month, and JSON lists shrink to
+// about a quarter of their size when compressed.
+app.use(compression());
+
 /**
- * Liveness only, for Render's health check. Render calls it every few seconds
+ * Liveness only, for Render's health check and for the site, which calls it on
+ * opening to wake the server and to learn when it is up. Any site may read the
+ * reply: it holds nothing private. Render calls it every few seconds
  * while the server is awake, and the database is hosted elsewhere, so it must
  * not touch the database: that traffic counts against the free monthly data.
  */
 app.get('/api/live', (req, res) => {
   res.set('Cache-Control', 'no-store');
+  res.set('Access-Control-Allow-Origin', '*');
   res.json({
     success: true,
     status: 'ok',
@@ -42,10 +50,9 @@ app.get('/api/live', (req, res) => {
 });
 
 /**
- * Database readiness, for the wake-up request the site sends when it opens.
- * The first call after a wake runs a real ping, so the first visitor also warms
- * the database connection. After that the answer is reused for a minute, so a
- * health checker still pointed here cannot keep the database busy. Registered
+ * Database readiness, for checking a deployment by hand or from a monitor.
+ * It runs a real ping, then reuses a good answer for a minute, so a health
+ * checker still pointed here cannot keep the database busy. Registered
  * before the rate limiter so it is never throttled.
  */
 const PING_REUSE_MS = 60 * 1000;
@@ -74,6 +81,27 @@ app.get('/api/health', async (req, res) => {
 });
 
 /**
+ * CORS: comma-separated ALLOWED_ORIGINS (defaults to the Vite dev server).
+ * Registered before the rate limiter, so the site can read a "too many
+ * requests" reply instead of seeing an unexplained network error.
+ */
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:3000')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+      return callback(new ErrorResponse('CORS violation: Access Denied', 403));
+    },
+    credentials: true,
+    optionsSuccessStatus: 200
+  })
+);
+
+/**
  * Rate limiting. A single-page app legitimately makes many reads per page, so
  * the global ceiling is generous; only credential and write endpoints are tight.
  */
@@ -96,25 +124,6 @@ app.use('/api/auth/signup', authLimiter);
 const writeLimiter = makeLimiter(isProd ? 120 : 1000, 'Too many bid submissions, slow down.');
 app.use('/api/bids', (req, res, next) => (req.method === 'GET' ? next() : writeLimiter(req, res, next)));
 app.use('/api/chat', makeLimiter(isProd ? 40 : 400, 'Chat limit reached, please try again later.'));
-
-/**
- * CORS: comma-separated ALLOWED_ORIGINS (defaults to the Vite dev server).
- */
-const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:3000')
-  .split(',')
-  .map((o) => o.trim())
-  .filter(Boolean);
-
-app.use(
-  cors({
-    origin(origin, callback) {
-      if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
-      return callback(new ErrorResponse('CORS violation: Access Denied', 403));
-    },
-    credentials: true,
-    optionsSuccessStatus: 200
-  })
-);
 
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));

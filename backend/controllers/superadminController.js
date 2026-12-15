@@ -281,7 +281,7 @@ const updateUserRole = asyncHandler(async (req, res, next) => {
   const user = await User.findByIdAndUpdate(
     req.params.id,
     { role },
-    { new: true }
+    { returnDocument: 'after' }
   ).select('-password');
 
   if (!user) {

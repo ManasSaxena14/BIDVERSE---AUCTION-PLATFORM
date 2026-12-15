@@ -115,7 +115,7 @@ const updateMe = asyncHandler(async (req, res, next) => {
   if (name) updates.name = name;
   if (email) updates.email = email;
 
-  const user = await User.findByIdAndUpdate(req.user._id, updates, { new: true, runValidators: true }).select('-password');
+  const user = await User.findByIdAndUpdate(req.user._id, updates, { returnDocument: 'after', runValidators: true }).select('-password');
 
   res.status(200).json({
     success: true,

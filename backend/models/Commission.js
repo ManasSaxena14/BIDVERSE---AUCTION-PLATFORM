@@ -59,12 +59,11 @@ commissionSchema.index({ seller: 1, createdAt: -1 });
  * (they are `required`), so this has to be a pre('validate') hook — in a
  * pre('save') hook it fires too late and every create() fails validation.
  */
-commissionSchema.pre('validate', function(next) {
+commissionSchema.pre('validate', function() {
   if (this.isNew || this.isModified('finalBidAmount') || this.isModified('commissionRate')) {
     this.commissionAmount = Math.round(this.finalBidAmount * this.commissionRate) / 100;
     this.sellerPayout = this.finalBidAmount - this.commissionAmount;
   }
-  next();
 });
 
 module.exports = mongoose.model('Commission', commissionSchema);
