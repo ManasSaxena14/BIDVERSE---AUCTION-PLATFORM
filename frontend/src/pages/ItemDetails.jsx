@@ -3,7 +3,7 @@ import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Reveal } from '../components/fx/Reveal';
 import { format } from 'date-fns';
-import { ChevronRight, Pencil, Trash2, Trophy, PackageX, LineChart } from 'lucide-react';
+import { ChevronRight, Pencil, Trash2, Trophy, PackageX, RefreshCw, LineChart } from 'lucide-react';
 import { useItems } from '../context/ItemContext';
 import { useBids } from '../context/BidContext';
 import { useAuth } from '../context/AuthContext';
@@ -33,6 +33,7 @@ const ItemDetails = () => {
   const [bids, setBids] = useState([]);
   const [winner, setWinner] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [missing, setMissing] = useState(false);
   const [bidModal, setBidModal] = useState({ open: false, amount: null });
   const [showAllBids, setShowAllBids] = useState(false);
 
@@ -46,8 +47,9 @@ const ItemDetails = () => {
         setItem(response.item);
         setBids(response.bids || []);
         setWinner(response.winner || null);
-      } catch {
+      } catch (err) {
         if (!silent) {
+          setMissing([400, 404].includes(err.response?.status));
           setItem(null);
           addToast("This lot couldn't be loaded", 'error');
         }
@@ -110,6 +112,20 @@ const ItemDetails = () => {
             <div className="skeleton mt-6 h-72 w-full rounded-lg" />
           </div>
         </div>
+      </div>
+    );
+  }
+
+  if (!item && !missing) {
+    return (
+      <div className="page wrap">
+        <EmptyState
+          tone="error"
+          icon={RefreshCw}
+          title="This lot didn't load"
+          body="The auction server can't be reached right now. Check your connection, or come back a little later."
+          action={<button onClick={() => loadItem()} className="btn btn-secondary">Try again</button>}
+        />
       </div>
     );
   }

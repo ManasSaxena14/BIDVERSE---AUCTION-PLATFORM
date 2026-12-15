@@ -1,8 +1,8 @@
 import { Stagger, StaggerItem } from '../components/fx/Reveal';
 import CountIn from '../components/fx/CountIn';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { Package, Pencil, Trash2, LineChart, Plus } from 'lucide-react';
+import { Package, Pencil, RefreshCw, Trash2, LineChart, Plus } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
 import AuctionTimer from '../components/AuctionTimer';
 import SafeImage from '../components/SafeImage';
@@ -15,7 +15,7 @@ import { commissionService } from '../services';
 import { money, count, isLive, bidCountOf, priceOf } from '../lib/format';
 
 const ViewMyAuctions = () => {
-  const { items, fetchItems, deleteItem, loading } = useItems();
+  const { items, fetchItems, deleteItem, loading, error } = useItems();
   const { user } = useAuth();
   const { addToast } = useToast();
   const [pageLoading, setPageLoading] = useState(true);
@@ -23,13 +23,15 @@ const ViewMyAuctions = () => {
   const [show, setShow] = useState('all');
 
   const userId = user?.id;
-  useEffect(() => {
+  const load = useCallback(() => {
     if (!userId) return;
+    setPageLoading(true);
     fetchItems({ createdBy: userId, limit: 100 })
       .catch(() => {})
       .finally(() => setPageLoading(false));
     commissionService.getCommissions().then(setSettlements).catch(() => {});
   }, [userId, fetchItems]);
+  useEffect(() => load(), [load]);
 
   const handleDelete = async (item) => {
     if (!window.confirm(`Delete "${item.title}" and all its bids? This can't be undone.`)) return;
@@ -45,13 +47,14 @@ const ViewMyAuctions = () => {
   const liveItems = myItems.filter(isLive);
   const shown = show === 'live' ? liveItems : show === 'closed' ? myItems.filter((i) => !isLive(i)) : myItems;
   const busy = pageLoading || (loading && !myItems.length);
+  const unavailable = !busy && Boolean(error) && !myItems.length;
 
   return (
     <div className="page" id="my-auctions-page">
       <div className="wrap">
         <PageHeader
           title="Your listings"
-          description={busy ? 'Loading your lots…' : `${count(myItems.length)} ${myItems.length === 1 ? 'lot' : 'lots'}, ${count(liveItems.length)} live`}
+          description={busy ? 'Loading your lots…' : unavailable ? 'Listings unavailable right now' : `${count(myItems.length)} ${myItems.length === 1 ? 'lot' : 'lots'}, ${count(liveItems.length)} live`}
           actions={<Link to="/create-item" className="btn btn-primary"><Plus className="h-4 w-4" /> List a lot</Link>}
         />
 
@@ -83,6 +86,8 @@ const ViewMyAuctions = () => {
         <div className="mt-6">
           {busy ? (
             <div className="space-y-2">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-20 w-full" />)}</div>
+          ) : unavailable ? (
+            <EmptyState tone="error" icon={RefreshCw} title="Your listings didn't load" body="The auction server can't be reached right now. Check your connection, or come back a little later." action={<button onClick={load} className="btn btn-secondary">Try again</button>} />
           ) : myItems.length === 0 ? (
             <EmptyState icon={Package} title="You haven't listed a lot yet" body="List a lot with a photo, a starting price and a closing time. Bidding opens as soon as you publish." action={<Link to="/create-item" className="btn btn-primary">List a lot</Link>} />
           ) : shown.length === 0 ? (

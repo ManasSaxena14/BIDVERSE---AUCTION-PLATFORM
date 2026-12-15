@@ -1,9 +1,9 @@
 import { motion } from 'framer-motion';
 import CountIn from '../components/fx/CountIn';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
-import { Gavel, Undo2 } from 'lucide-react';
+import { Gavel, RefreshCw, Undo2 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { useAuth } from '../context/AuthContext';
 import { useBids } from '../context/BidContext';
@@ -29,19 +29,21 @@ const ChartTooltip = ({ active, payload }) => {
 
 const UserProfile = () => {
   const { user } = useAuth();
-  const { bids, fetchBids, deleteBid } = useBids();
+  const { bids, fetchBids, deleteBid, error: bidsError } = useBids();
   const { items, fetchItems } = useItems();
   const { addToast } = useToast();
   const [loaded, setLoaded] = useState(false);
   const userId = user?.id;
 
-  useEffect(() => {
+  const load = useCallback(() => {
     if (!userId) return;
+    setLoaded(false);
     Promise.allSettled([
       fetchBids({ user: userId, sort: 'recent' }),
       fetchItems({ createdBy: userId, limit: 100 }),
     ]).finally(() => setLoaded(true));
   }, [userId, fetchBids, fetchItems]);
+  useEffect(() => load(), [load]);
 
   const handleWithdraw = async (bid) => {
     if (!window.confirm(`Withdraw your ${money(bid.amount)} bid on "${bid.item?.title}"?`)) return;
@@ -135,6 +137,8 @@ const UserProfile = () => {
               </div>
               {!loaded ? (
                 <div className="mt-6 space-y-2">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-16 w-full" />)}</div>
+              ) : bidsError && userBids.length === 0 ? (
+                <EmptyState tone="error" icon={RefreshCw} title="Your bids didn't load" body="The auction server can't be reached right now. Check your connection, or come back a little later." action={<button onClick={load} className="btn btn-secondary">Try again</button>} />
               ) : userBids.length === 0 ? (
                 <EmptyState icon={Gavel} title="No bids yet" body="Your bids, and whether you're leading, will show here." action={<Link to="/" className="btn btn-secondary">See live auctions</Link>} />
               ) : (

@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import AuthShell from '../components/AuthShell';
 import { returnPath } from '../lib/returnTo';
+import { UNREACHABLE } from '../lib/serverStatus';
 
 const Login = () => {
   const { login, user } = useAuth();
@@ -42,7 +43,7 @@ const Login = () => {
       await login(formData);
       addToast('Signed in', 'success');
     } catch (err) {
-      setError(err.response?.data?.message || "That didn't work. Check your email and password.");
+      setError(err.response?.data?.message || (err.response ? "That didn't work. Check your email and password." : UNREACHABLE));
     } finally {
       setLoading(false);
     }

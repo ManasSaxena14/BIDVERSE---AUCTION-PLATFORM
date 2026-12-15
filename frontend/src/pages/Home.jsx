@@ -111,6 +111,13 @@ const Home = () => {
   // Until the first response arrives (success or failure), show skeletons,
   // never the empty state.
   const initialLoading = !loadedOnce;
+  // Nothing loaded is not the same as nothing for sale: never show zeros when
+  // the server didn't answer.
+  const unavailable = Boolean(error) && !initialLoading && !activeItems.length;
+  const retry = () => {
+    setLoadedOnce(false);
+    load();
+  };
   const showBoards = !search && activeItems.length >= 4;
 
   const paginate = (page) => {
@@ -141,7 +148,7 @@ const Home = () => {
                 <span className="absolute inline-flex h-full w-full animate-ping-soft rounded-full bg-live" />
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-live" />
               </span>
-              {initialLoading ? 'Checking the floor…' : `${count(stats.live)} ${stats.live === 1 ? 'lot' : 'lots'} live now`}
+              {initialLoading ? 'Checking the floor…' : unavailable ? 'Lots unavailable right now' : `${count(stats.live)} ${stats.live === 1 ? 'lot' : 'lots'} live now`}
             </p>
             <h1 className="display mt-6 text-[58px] sm:text-[80px] xl:text-[96px]">
               <span className="line-mask"><span style={{ animationDelay: '80ms' }}>Rare things,</span></span>
@@ -174,7 +181,7 @@ const Home = () => {
                 <div key={s.label}>
                   <dt className="stat-label">{s.label}</dt>
                   <dd className="num mt-1.5 text-2xl text-bone">
-                    {initialLoading ? <span className="skeleton inline-block h-6 w-14 align-middle" /> : <CountIn value={s.value} format={s.fmt} />}
+                    {initialLoading ? <span className="skeleton inline-block h-6 w-14 align-middle" /> : unavailable ? '—' : <CountIn value={s.value} format={s.fmt} />}
                   </dd>
                 </div>
               ))}
@@ -182,7 +189,7 @@ const Home = () => {
           </div>
 
           <div {...rise(200)} className={`${rise(200).className} relative`}>
-            <HeroShowcase items={[...activeItems].sort((a, b) => priceOf(b) - priceOf(a))} loading={initialLoading} />
+            <HeroShowcase items={[...activeItems].sort((a, b) => priceOf(b) - priceOf(a))} loading={initialLoading} unavailable={unavailable} />
           </div>
         </div>
       </section>
@@ -211,7 +218,7 @@ const Home = () => {
                 <span className="absolute inline-flex h-full w-full animate-ping-soft rounded-full bg-live" />
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-live" />
               </span>
-              {initialLoading ? 'Loading lots…' : <><span className="num text-bone">{count(visibleItems.length)}</span> {visibleItems.length === 1 ? 'lot' : 'lots'} open for bidding</>}
+              {initialLoading ? 'Loading lots…' : unavailable ? 'Lots unavailable right now' : <><span className="num text-bone">{count(visibleItems.length)}</span> {visibleItems.length === 1 ? 'lot' : 'lots'} open for bidding</>}
             </p>
           </div>
         </Reveal>
@@ -231,7 +238,7 @@ const Home = () => {
                   >
                     {active && <motion.span layoutId="cat-pill" className="absolute inset-0 rounded-full bg-champagne" transition={{ type: 'spring', duration: 0.45, bounce: 0.15 }} />}
                     <span className="relative">{cat}</span>
-                    <span className={`num relative text-xs ${active ? 'text-champagne-ink' : 'text-bone-4'}`}>{n}</span>
+                    <span className={`num relative text-xs ${active ? 'text-champagne-ink' : 'text-bone-4'}`}>{unavailable || initialLoading ? '' : n}</span>
                   </button>
                 );
               })}
@@ -254,13 +261,13 @@ const Home = () => {
             <option value="bids">Most bids</option>
             <option value="new">Newest</option>
           </select>
-          {error && !activeItems.length && !initialLoading ? (
+          {unavailable ? (
             <EmptyState
               tone="error"
               icon={RefreshCw}
               title="Lots didn't load"
-              body="The auction server didn't respond. Your connection may have dropped."
-              action={<button onClick={load} className="btn btn-secondary">Try again</button>}
+              body="The auction server can't be reached right now. Check your connection, or come back a little later."
+              action={<button onClick={retry} className="btn btn-secondary">Try again</button>}
             />
           ) : !initialLoading && activeItems.length === 0 ? (
             <EmptyState

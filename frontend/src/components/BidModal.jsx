@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Check, Loader2, AlertCircle } from 'lucide-react';
 import { money, bidSteps } from '../lib/format';
+import { UNREACHABLE } from '../lib/serverStatus';
 
 /**
  * Bid confirmation sheet. Opens prefilled (from the lot page's bid ladder),
@@ -56,7 +57,7 @@ const BidModal = ({ isOpen, onClose, item, currentBid, onPlaceBid, loading = fal
         onClose();
       }, 1400);
     } catch (err) {
-      setError(err.response?.data?.message || 'Your bid did not go through. Try again.');
+      setError(err.response?.data?.message || (err.response ? 'Your bid did not go through. Try again.' : UNREACHABLE));
     }
   };
 

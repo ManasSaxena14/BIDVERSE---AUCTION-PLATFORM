@@ -12,7 +12,7 @@
         if (base.charAt(0) === '%') base = 'https://bidverse-auction-platform.onrender.com/api';
         base = base.replace(/\/+$/, '');
         if (!/\/api$/.test(base)) base += '/api';
-        var health = base + '/health?source=open';
+        var live = base + '/live';
 
         // Open the connection (DNS, TLS) straight away.
         try {
@@ -24,11 +24,13 @@
         } catch (e) {}
 
         // Ask until it answers: a waking instance can drop the first request.
-        // (no-cors: we only need the server to answer, not to read the reply.)
+        // The reply must be readable: Render's own "suspended" or "bad gateway"
+        // pages are not, so they never count as the backend being up.
         var wake = function (tries) {
           if (!window.fetch) return;
-          fetch(health, { mode: 'no-cors', cache: 'no-store' })
-            .then(function () {
+          fetch(live, { cache: 'no-store' })
+            .then(function (res) {
+              if (res.status >= 502 && res.status <= 504) throw new Error('not up');
               // Tell the app the backend is up (see src/lib/serverStatus.js).
               window.__bvApiAnsweredAt = Date.now();
               window.dispatchEvent(new Event('bv:api-answered'));
@@ -37,14 +39,14 @@
               if (tries > 1) setTimeout(function () { wake(tries - 1); }, 3000);
             });
         };
-        wake(5);
+        wake(3);
 
         // A visitor who left the tab open for a long time may come back to a
         // sleeping backend: wake it again when they return.
         var hiddenAt = 0;
         document.addEventListener('visibilitychange', function () {
           if (document.hidden) hiddenAt = Date.now();
-          else if (hiddenAt && Date.now() - hiddenAt > 10 * 60 * 1000) wake(5);
+          else if (hiddenAt && Date.now() - hiddenAt > 10 * 60 * 1000) wake(3);
         });
       })();
     </script>

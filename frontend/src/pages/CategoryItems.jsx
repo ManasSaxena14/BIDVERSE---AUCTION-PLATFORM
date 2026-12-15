@@ -1,6 +1,6 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ChevronLeft, Package } from 'lucide-react';
+import { ChevronLeft, Package, RefreshCw } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
 import Pagination from '../components/Pagination';
 import LotGrid, { ViewToggle } from '../components/LotGrid';
@@ -14,7 +14,7 @@ const PER_PAGE = 12;
 const CategoryItems = () => {
   const { categoryName } = useParams();
   const name = decodeURIComponent(categoryName);
-  const { items, fetchItems, loading } = useItems();
+  const { items, fetchItems, loading, error } = useItems();
   const [sortBy, setSortBy] = useState('latest');
   const [show, setShow] = useState('all');
   const [page, setPage] = useState(1);
@@ -35,11 +35,12 @@ const CategoryItems = () => {
   };
   const [loadedOnce, setLoadedOnce] = useState(false);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     setLoadedOnce(false);
     fetchItems({ category: categoryName, limit: 100 }).catch(() => {}).finally(() => setLoadedOnce(true));
     setPage(1);
   }, [categoryName, fetchItems]);
+  useEffect(() => load(), [load]);
 
   const liveCount = (items || []).filter(isLive).length;
   const sortedItems = useMemo(() => {
@@ -60,6 +61,7 @@ const CategoryItems = () => {
     scrollToTarget('#category-items-page', 0);
   };
   const busy = loading || !loadedOnce;
+  const unavailable = !busy && Boolean(error);
 
   return (
     <div className="page" id="category-items-page">
@@ -70,7 +72,7 @@ const CategoryItems = () => {
         <PageHeader
           className="mt-5"
           title={name}
-          description={busy ? 'Loading lots…' : `${count((items || []).length)} lots, ${count(liveCount)} live now`}
+          description={busy ? 'Loading lots…' : unavailable ? 'Lots unavailable right now' : `${count((items || []).length)} lots, ${count(liveCount)} live now`}
           actions={
             <>
               <div className="flex rounded-full border border-line-strong p-0.5" role="group" aria-label="Show">
@@ -93,6 +95,8 @@ const CategoryItems = () => {
         <div className="mt-12">
           {busy ? (
             <LotGrid items={[]} loading />
+          ) : unavailable ? (
+            <EmptyState tone="error" icon={RefreshCw} title="Lots didn't load" body="The auction server can't be reached right now. Check your connection, or come back a little later." action={<button onClick={load} className="btn btn-secondary">Try again</button>} />
           ) : sortedItems.length === 0 ? (
             <EmptyState
               icon={Package}
@@ -104,7 +108,7 @@ const CategoryItems = () => {
             <LotGrid items={pageItems} view={view} animateKey={`${sortBy}-${show}-${page}`} />
           )}
         </div>
-        {!busy && <Pagination page={page} totalPages={totalPages} onChange={changePage} className="mt-14" />}
+        {!busy && !unavailable && <Pagination page={page} totalPages={totalPages} onChange={changePage} className="mt-14" />}
       </div>
     </div>
   );

@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import AuthShell from '../components/AuthShell';
 import { returnPath } from '../lib/returnTo';
+import { UNREACHABLE } from '../lib/serverStatus';
 
 const roles = [
   { value: 'bidder', label: 'Bidder', desc: 'Bid on live lots' },
@@ -52,7 +53,7 @@ const Signup = () => {
       await signup(formData);
       addToast('Account created. Welcome to BidVerse.', 'success');
     } catch (err) {
-      setError(err.response?.data?.message || "Your account wasn't created. Try again.");
+      setError(err.response?.data?.message || (err.response ? "Your account wasn't created. Try again." : UNREACHABLE));
     } finally {
       setLoading(false);
     }

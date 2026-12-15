@@ -15,7 +15,7 @@ const EASE = [0.23, 1, 0.32, 1];
  * eases out of a slow zoom, the price card slides with it, and the bars
  * below show how long until the next lot. Hover pauses; the bars are buttons.
  */
-const HeroShowcase = ({ items, loading }) => {
+const HeroShowcase = ({ items, loading, unavailable = false }) => {
   const lots = useSharpLots(items, { count: 4 });
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -36,7 +36,7 @@ const HeroShowcase = ({ items, loading }) => {
   if (!count) {
     return (
       <div className="flex aspect-[5/4] items-center justify-center rounded-2xl border border-dashed border-line-strong">
-        <p className="text-sm text-bone-3">No lots are live right now.</p>
+        <p className="text-sm text-bone-3">{unavailable ? 'The lots can’t be shown right now.' : 'No lots are live right now.'}</p>
       </div>
     );
   }

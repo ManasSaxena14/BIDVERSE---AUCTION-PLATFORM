@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { format } from 'date-fns';
-import { ChevronLeft, Pencil, Star, Trash2, PackageX, ExternalLink } from 'lucide-react';
+import { ChevronLeft, Pencil, Star, Trash2, PackageX, RefreshCw, ExternalLink } from 'lucide-react';
 import { useItems } from '../context/ItemContext';
 import { useReviews } from '../context/ReviewContext';
 import { useAuth } from '../context/AuthContext';
@@ -34,6 +34,7 @@ const ViewAuctionDetails = () => {
   const [itemBids, setItemBids] = useState([]);
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [missing, setMissing] = useState(false);
   const [reviewLoading, setReviewLoading] = useState(false);
 
   const loadData = useCallback(
@@ -47,8 +48,11 @@ const ViewAuctionDetails = () => {
         setItem(itemRes.item);
         setItemBids(itemRes.bids || []);
         setReviews(reviewRes.reviews || []);
-      } catch {
-        if (!silent) setItem(null);
+      } catch (err) {
+        if (!silent) {
+          setMissing([400, 404].includes(err.response?.status));
+          setItem(null);
+        }
         addToast("This auction couldn't be loaded", 'error');
       } finally {
         setLoading(false);
@@ -114,6 +118,14 @@ const ViewAuctionDetails = () => {
           <div className="skeleton h-64" />
           <div className="skeleton h-96" />
         </div>
+      </div>
+    );
+  }
+
+  if (!item && !missing) {
+    return (
+      <div className="page wrap">
+        <EmptyState tone="error" icon={RefreshCw} title="This auction didn't load" body="The auction server can't be reached right now. Check your connection, or come back a little later." action={<button onClick={() => loadData()} className="btn btn-secondary">Try again</button>} />
       </div>
     );
   }
