@@ -31,10 +31,12 @@ const ServerWakeNotice = () => {
 
   return (
     <div id="server-wake-notice" className="pointer-events-none fixed inset-x-4 top-20 z-[110] flex justify-center sm:top-24" aria-live="polite">
-      <AnimatePresence mode="wait">
+      {/* One box whose text changes: swapping boxes waits for a fade-out,
+          which never ends while the browser has animations paused. */}
+      <AnimatePresence>
         {notice && (
           <motion.div
-            key={notice}
+            key="notice"
             role="status"
             initial={{ opacity: 0, y: reduce ? 0 : -10 }}
             animate={{ opacity: 1, y: 0 }}
