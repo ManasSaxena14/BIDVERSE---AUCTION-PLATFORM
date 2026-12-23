@@ -13,7 +13,7 @@ import GamificationBadge, { calculateBadges, calculateLevel } from '../component
 import Avatar from '../components/ui/Avatar';
 import EmptyState from '../components/ui/EmptyState';
 import SafeImage from '../components/SafeImage';
-import { money, count } from '../lib/format';
+import { money } from '../lib/format';
 
 const roleLabel = { superadmin: 'Administrator', auctioneer: 'Seller', bidder: 'Bidder' };
 

@@ -4,7 +4,7 @@
  * hosts are only swapped to a larger file when a large one is needed.
  */
 const RESIZABLE = ['images.unsplash.com', 'images.pexels.com', 'img.freepik.com'];
-export const SRCSET_WIDTHS = [480, 720, 960, 1280, 1800, 2400];
+const SRCSET_WIDTHS = [480, 720, 960, 1280, 1800, 2400];
 
 const parse = (url) => {
   try {

@@ -38,7 +38,7 @@ const AdminDashboard = () => {
       setActivities(actRes.activities);
       setUsers(usersRes.users || []);
       setSettlements({ commissions: commRes.commissions || [], summary: commRes.summary || null });
-    } catch (err) {
+    } catch {
       addToast("Admin data didn't load. Try refreshing.", 'error');
     } finally {
       setLoading(false);

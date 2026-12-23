@@ -2,7 +2,7 @@ import { LayoutGrid, Rows3 } from 'lucide-react';
 import ItemCard, { ItemCardSkeleton, ItemRow } from './ItemCard';
 import { Stagger, StaggerItem } from './fx/Reveal';
 
-export const GRID = 'grid grid-cols-1 gap-x-5 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4';
+const GRID = 'grid grid-cols-1 gap-x-5 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4';
 
 /** Gallery / list switch. */
 export const ViewToggle = ({ value, onChange }) => (

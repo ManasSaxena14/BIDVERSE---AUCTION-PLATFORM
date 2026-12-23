@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import PageHeader from '../components/PageHeader';
 import { itemService } from '../services';
-import { money, count } from '../lib/format';
+import { money } from '../lib/format';
 
 const principles = [
   { title: 'Bids are public', body: 'Every bid shows the bidder, the amount and the time. Nobody bids against a number they cannot see.' },

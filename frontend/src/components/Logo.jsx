@@ -9,13 +9,13 @@
  * The wordmark is the house serif set in widely spaced capitals, like a
  * maison's signage. Wrap either in a <Link> at the call site.
  */
-export const MARK_PATHS = [
+const MARK_PATHS = [
   'M9.4 4h5.5v24H9.4Z', // stem
   'M16.65 4a5.25 5.25 0 0 1 0 10.5Z', // upper bowl
   'M16.65 16a6 6 0 0 1 0 12Z', // lower bowl
 ];
 
-export const LogoMark = ({ size = 26, className = 'text-champagne' }) => (
+const LogoMark = ({ size = 26, className = 'text-champagne' }) => (
   <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden="true" focusable="false" className={`shrink-0 ${className}`}>
     {MARK_PATHS.map((d) => <path key={d} d={d} fill="currentColor" />)}
   </svg>
