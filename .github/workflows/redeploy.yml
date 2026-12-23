@@ -1,19 +1,23 @@
 # Render's free plan suspends the backend for the rest of the month if the workspace uses up its
-# data, and pushes made while it is suspended are not deployed. On the 1st, once the suspension
-# has lifted, this checks which commit Render is running. If it is behind main, it adds one small
-# commit, which Render's auto-deploy picks up. Nothing happens when Render is already current,
-# no secret is needed, and it runs on no other day, so it never keeps the backend awake.
+# data, and pushes made while it is suspended are not deployed. This looks every few hours until,
+# once a month, it finds Render running the latest code. If Render is behind main it adds one small commit,
+# which Render's auto-deploy picks up, and the next run checks that it went live. Then it does
+# nothing until the next month, so it never keeps the backend awake. No secret is needed.
 name: Redeploy after the monthly reset
 
 on:
   schedule:
-    - cron: "20 0,3,6,9,12,15,18,21 1 * *"
-    - cron: "20 6,18 2 * *"
+    # Every three hours on the 1st, when the suspension should lift, then every six hours in
+    # case it lifts later. Once a run finds Render current, the rest of the month's runs stop
+    # at "Check for this month's redeploy" and never contact Render.
+    - cron: "20 */3 1 * *"
+    - cron: "50 */6 2-31 * *"
   workflow_dispatch:
 
 permissions:
   contents: write
   deployments: read
+  actions: write
 
 concurrency: redeploy
 
@@ -34,12 +38,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
+          fetch-depth: 0
+
+      # GitHub switches off scheduled jobs in a repository with no commits for 60 days.
+      # Enabling this job again on every run is meant to restart that countdown.
+      - name: Stay scheduled in a quiet repository
+        continue-on-error: true
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/redeploy.yml/enable"
 
       - name: Name this month
         id: month
         run: echo "value=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
 
-      # Remembers a redeploy made this month, so the later runs do nothing
+      # Remembers that Render was found up to date this month, so the later runs do nothing
       - name: Check for this month's redeploy
         id: done
         uses: actions/cache@v4
@@ -80,10 +91,17 @@ jobs:
             done)
           fi
           mkdir -p .redeployed
-          if [ "$deployed" = "$head" ]; then
-            echo "::notice::Render already runs ${head:0:7}; nothing to do"
+          # Render skips commits that change nothing inside ROOT, so compare that folder
+          if [ "$deployed" = "$head" ] || { [ -n "$deployed" ] && git diff --quiet "$deployed" HEAD -- "${ROOT:-.}" 2>/dev/null; }; then
+            echo "::notice::Render runs the latest code (${deployed:0:7}); done for this month"
             date -u > .redeployed/at
             exit 0
+          fi
+          # Asked already this month and still behind: the deploy failed or is switched off.
+          # Failing here makes GitHub email the owner.
+          if [ -n "$ROOT" ] && grep -q "$(date -u +%Y-%m)" "$ROOT/.redeploy" 2>/dev/null; then
+            echo "::error::Render was asked to redeploy but still runs ${deployed:-an older build}. Check the deploy log in the Render dashboard."
+            exit 1
           fi
           echo "Render runs ${deployed:-an older build}, main is ${head:0:7}"
           git config user.name 'github-actions[bot]'
@@ -96,5 +114,4 @@ jobs:
             git commit -q --allow-empty -m "chore: redeploy after Render's monthly reset"
           fi
           git push -q origin HEAD:main
-          date -u > .redeployed/at
-          echo "::notice::Pushed a redeploy commit; Render deploys it now"
+          echo "::notice::Pushed a redeploy commit; Render deploys it now and the next run checks it"
