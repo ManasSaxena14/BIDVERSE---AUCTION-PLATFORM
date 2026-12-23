@@ -50,6 +50,6 @@
   },
   "homepage": "https://github.com/ManasSaxena14/BIDVERSE---AUCTION-PLATFORM#readme",
   "engines": {
-    "node": ">=20.19.0"
+    "node": "20.19 - 24"
   }
 }

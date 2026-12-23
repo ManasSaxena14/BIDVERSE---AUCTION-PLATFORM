@@ -10,7 +10,7 @@ const escapeRegex = require('../utils/escapeRegex');
  * @route   POST /api/items
  * @access  Private (Auctioneer, Superadmin)
  */
-const createItem = asyncHandler(async (req, res, next) => {
+const createItem = asyncHandler(async (req, res) => {
   const { title, description, startingPrice, category, image, endDate } = req.body;
 
   const item = await AuctionItem.create({
@@ -270,7 +270,7 @@ const updateItem = asyncHandler(async (req, res, next) => {
  * @route   DELETE /api/items/:id
  * @access  Private (Owner, Superadmin)
  */
-const deleteItem = asyncHandler(async (req, res, next) => {
+const deleteItem = asyncHandler(async (req, res) => {
   const item = req.resource;
 
   /**

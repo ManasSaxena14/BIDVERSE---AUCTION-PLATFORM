@@ -94,7 +94,7 @@ const createBid = asyncHandler(async (req, res, next) => {
  * @route   GET /api/bids
  * @access  Private
  */
-const getBids = asyncHandler(async (req, res, next) => {
+const getBids = asyncHandler(async (req, res) => {
   const { item, user, sort = 'createdAt', page = 1, limit = 10 } = req.query;
 
   const query = {};

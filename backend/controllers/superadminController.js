@@ -11,7 +11,7 @@ const escapeRegex = require('../utils/escapeRegex');
  * @route   GET /api/superadmin/stats
  * @access  Private (Superadmin)
  */
-const getPlatformStats = asyncHandler(async (req, res, next) => {
+const getPlatformStats = asyncHandler(async (req, res) => {
   const totalUsers = await User.countDocuments();
   const totalBidders = await User.countDocuments({ role: 'bidder' });
   const totalAuctioneers = await User.countDocuments({ role: 'auctioneer' });
@@ -197,7 +197,7 @@ const getPlatformStats = asyncHandler(async (req, res, next) => {
  * @route   GET /api/superadmin/activities
  * @access  Private (Superadmin)
  */
-const getRecentActivities = asyncHandler(async (req, res, next) => {
+const getRecentActivities = asyncHandler(async (req, res) => {
   const limit = parseInt(req.query.limit) || 20;
 
   const recentUsers = await User.find()
@@ -232,7 +232,7 @@ const getRecentActivities = asyncHandler(async (req, res, next) => {
  * @route   GET /api/superadmin/users
  * @access  Private (Superadmin)
  */
-const getAllUsers = asyncHandler(async (req, res, next) => {
+const getAllUsers = asyncHandler(async (req, res) => {
   const { page = 1, limit = 20, role, search } = req.query;
   const query = {};
   if (role) query.role = role;

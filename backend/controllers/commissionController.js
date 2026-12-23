@@ -7,7 +7,7 @@ const ErrorResponse = require('../utils/errorResponse');
  * @route   GET /api/commissions
  * @access  Private (Seller/Superadmin)
  */
-const getCommissions = asyncHandler(async (req, res, next) => {
+const getCommissions = asyncHandler(async (req, res) => {
   const { status, seller } = req.query;
   const query = {};
 

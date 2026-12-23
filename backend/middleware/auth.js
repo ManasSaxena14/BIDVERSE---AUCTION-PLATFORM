@@ -38,7 +38,7 @@ const protect = async (req, res, next) => {
       }
 
       next();
-    } catch (error) {
+    } catch {
       return next(new ErrorResponse('Credential Integrity Failure: Invalid authorization token provided.', 401));
     }
   }

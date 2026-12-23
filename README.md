@@ -419,7 +419,7 @@ Settlements are created automatically when an auction with at least one bid clos
 
 ## Deployment
 
-The repository ships with ready-made hosting configuration: `frontend/vercel.json` (SPA rewrites, immutable caching for hashed assets, and security headers) and `render.yaml` (Render blueprint with a `/api/live` health check). The backend needs Node `>=20.19`; the frontend needs `>=18.18`.
+The repository ships with ready-made hosting configuration: `frontend/vercel.json` (SPA rewrites, immutable caching for hashed assets, and security headers) and `render.yaml` (Render blueprint with a `/api/live` health check). The backend runs on Node 20.19 to 24; the frontend needs `>=18.18`.
 
 ### Backend — Render
 
